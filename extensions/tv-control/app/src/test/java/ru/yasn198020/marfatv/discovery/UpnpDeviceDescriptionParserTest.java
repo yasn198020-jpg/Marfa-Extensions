@@ -16,6 +16,19 @@ public class UpnpDeviceDescriptionParserTest {
         DeviceDescription d=UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream("<root><device/></root>".getBytes(StandardCharsets.UTF_8)));
         assertNull(d.manufacturer); assertNull(d.modelName);
     }
+    @Test public void rejectsMalformedXml() throws Exception {
+        try {
+            UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream("<root><device>".getBytes(StandardCharsets.UTF_8)));
+            fail("Malformed XML must be rejected");
+        } catch (Exception expected) { }
+    }
+    @Test public void rejectsOversizedDescription() throws Exception {
+        byte[] oversized=new byte[70000];
+        try {
+            UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream(oversized));
+            fail("Oversized XML must be rejected");
+        } catch (java.io.IOException expected) { }
+    }
     @Test public void rejectsExternalEntityPayload() throws Exception {
         String xml="<!DOCTYPE root [<!ENTITY x SYSTEM 'file:///etc/passwd'>]><root><device><friendlyName>&x;</friendlyName></device></root>";
         try { UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))); fail("DOCTYPE must be rejected"); }
