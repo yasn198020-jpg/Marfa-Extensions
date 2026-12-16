@@ -1,16 +1,57 @@
-# TV Control
+# Marfa TV Control
 
-Status: planned; no installable package is published.
+Standalone Android application for manually discovering a television on the same local Wi-Fi network as the phone.
 
-This is the first reference extension planned for Marfa Extensions. It will be used to validate the extension manifest, catalog, package lifecycle, host IPC and capability grants.
+## Current scope
 
-Planned feature scope:
-- television control where supported;
-- Android TV / Android TV box navigation and media controls;
-- device connection and availability state;
-- Marfa voice-command integration;
-- Marfa scenario actions.
+- User-started SSDP/UPnP discovery and DNS-SD discovery through Android `NsdManager`.
+- Parses UPnP device descriptions with bounded input and external-entity protections.
+- Shows available name, manufacturer, model, IP address, discovery source and classification.
+- Saves only the device explicitly selected by the user.
+- Stops discovery after approximately 10.5 seconds, on manual cancellation, or when the Activity is destroyed.
+- Acquires the Wi-Fi multicast lock only during an active scan.
+- Minimum Android version: 5.1.1 / API 22.
 
-No device protocol has been selected yet. The implementation must be based on the actual TV and Android TV box models and their supported network, ADB, remote-control, HDMI-CEC or IR interfaces.
+No remote-control commands, background service, periodic scan, ADB, IR, MQTT, voice integration or Marfa IPC are included yet.
 
-Do not treat this placeholder as an installable extension.
+## Build requirements
+
+- JDK 17
+- Android Gradle Plugin 9.5.0
+- Gradle 9.6.0
+- Android SDK platform 37
+- Android SDK Build Tools installed by the build environment
+
+The repository currently contains the Gradle wrapper distribution properties but does not include the wrapper JAR/scripts. Use the configured Gradle 9.6.0 installation in DevBridge (or generate the standard Gradle wrapper locally before using `./gradlew`).
+
+From this directory, run:
+
+```text
+gradle testDebugUnitTest
+gradle assembleDebug
+```
+
+The expected debug APK is:
+
+```text
+app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Manual network validation
+
+1. Install the APK on an Android 5.1.1 device and connect it to the same Wi-Fi network as the television.
+2. Open Marfa TV Control and tap **Найти телевизор**. Scanning does not start automatically.
+3. Check whether a device appears through SSDP/UPnP or mDNS/DNS-SD.
+4. Compare the reported name, manufacturer, model and IP address with the TV's network settings.
+5. Select the intended device to save it locally.
+6. Repeat with router client/AP isolation enabled or disabled if discovery does not work.
+
+A router may filter multicast traffic or isolate Wi-Fi clients. Some TV models may not advertise any of the supported discovery services. An absent result does not prove that the TV cannot later be controlled; it only means these discovery methods did not identify it on this network.
+
+## Android 17+
+
+The app declares `ACCESS_LOCAL_NETWORK` and requests it at runtime only on API 37+. Older Android versions do not execute the runtime permission request.
+
+## Verification status
+
+Unit tests are included, but they have not been executed in this environment. A DevBridge build and a real-network test against the TCL television are still required.
