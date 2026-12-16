@@ -72,7 +72,9 @@ public final class SsdpDiscovery {
         try {
             URL url = new URL(location);
             if (!"http".equalsIgnoreCase(url.getProtocol())) return null;
-            InetAddress target = InetAddress.getByName(url.getHost());
+            String host = url.getHost();
+            if (!(host.matches("[0-9.]+") || host.indexOf(":") >= 0)) return null;
+            InetAddress target = InetAddress.getByName(host);
             if (!target.equals(response.getSourceAddress())) return null;
             connection = (HttpURLConnection) url.openConnection();
             connection.setConnectTimeout(600); connection.setReadTimeout(600);
