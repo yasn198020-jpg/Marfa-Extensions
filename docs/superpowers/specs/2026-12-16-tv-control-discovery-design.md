@@ -1,6 +1,6 @@
 # TV Control: локальное обнаружение телевизора — design
 
-**Status:** draft for user approval  
+**Status:** approved by user for implementation  
 **Date:** 2026-12-16  
 **Scope:** first standalone TV Control APK feature  
 **Platform baseline:** Android 5.1.1 / API 22
@@ -101,6 +101,8 @@ The scan is user-initiated and bounded by a timeout. The user can stop it or sta
 - Minimum supported API: 22.
 - Use platform APIs available at API 22; do not rely on newer Android discovery or permission APIs without a compatibility path.
 - Expected manifest permissions: INTERNET, ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE and CHANGE_WIFI_MULTICAST_STATE.
+- Build baseline: minSdk 22, compileSdk 37, targetSdk 37; Android Gradle Plugin 9.5.0, Gradle 9.6.0 and JDK 17.
+- Android 17+ requires the ACCESS_LOCAL_NETWORK permission to be declared and requested at runtime before local-network discovery. On older Android versions, do not request or reference this permission at runtime.
 - Acquire a Wi-Fi multicast lock only for the active scan and release it on every completion, cancellation and error path.
 - Check that Wi-Fi/network connectivity is available before scanning and show a useful message otherwise.
 - No always-on service, scheduled work or background polling.
