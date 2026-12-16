@@ -2,7 +2,6 @@ package ru.yasn198020.marfatv.discovery;
 
 import android.os.Handler;
 import android.os.Looper;
-import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -73,6 +72,7 @@ public final class SsdpDiscovery {
             URL url = new URL(location);
             if (!"http".equalsIgnoreCase(url.getProtocol())) return null;
             String host = url.getHost();
+            if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1,host.length() - 1);
             if (!(host.matches("[0-9.]+") || host.indexOf(":") >= 0)) return null;
             InetAddress target = InetAddress.getByName(host);
             if (!target.equals(response.getSourceAddress())) return null;
