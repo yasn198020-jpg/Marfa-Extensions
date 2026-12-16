@@ -11,6 +11,12 @@ public class DiscoveryCoordinatorTest {
         c.addNsd("Living Room","_airplay._tcp.",ip,7000);
         assertEquals(2,c.snapshot().size());
     }
+    @Test public void doesNotMergeSameServiceNameFromDifferentHosts() throws Exception {
+        DiscoveryCoordinator c=new DiscoveryCoordinator();
+        c.addNsd("Living Room","_googlecast._tcp.",InetAddress.getByName("192.168.1.20"),8009);
+        c.addNsd("Living Room","_googlecast._tcp.",InetAddress.getByName("192.168.1.21"),8009);
+        assertEquals(2,c.snapshot().size());
+    }
     @Test public void reportsManufacturerOnlyWhenDeviceDescriptionSaysSo() throws Exception {
         DiscoveryCoordinator c=new DiscoveryCoordinator();
         InetAddress ip=InetAddress.getByName("192.168.1.11");
