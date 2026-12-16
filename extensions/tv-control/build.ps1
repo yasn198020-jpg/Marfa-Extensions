@@ -20,14 +20,16 @@ $javaVersionText = (& $java.Source -version 2>&1 | Out-String)
 if ($javaVersionText -notmatch 'version\s+"(?<major>\d+)') {
     throw "Could not determine Java version: $javaVersionText"
 }
-if ([int]$Matches.major -lt 17) { throw "Java 17 or newer is required. Found Java $($Matches.major)." }
+$JavaMajor = [int]$Matches.major
+if ($JavaMajor -lt 17) { throw "Java 17 or newer is required. Found Java $JavaMajor." }
 
 $gradleVersionText = (& $GradleExe --version 2>&1 | Out-String)
 if ($gradleVersionText -notmatch 'Gradle\s+(?<version>\d+\.\d+(?:\.\d+)?)') {
     throw "Could not determine Gradle version: $gradleVersionText"
 }
-if ([version]$Matches.version -lt [version]"9.6.0") {
-    throw "Gradle 9.6.0 or newer is required. Found $($Matches.version)."
+$GradleVersion = [version]$Matches.version
+if ($GradleVersion -lt [version]"9.6.0") {
+    throw "Gradle 9.6.0 or newer is required. Found $GradleVersion."
 }
 
 Write-Host "=== Marfa TV Control build ===" -ForegroundColor Cyan
@@ -36,7 +38,7 @@ Write-Host "Gradle:  $GradleExe"
 Write-Host "Java:    $($java.Source)"
 Push-Location $ProjectDir
 try {
-    Write-Host "Using Gradle $($Matches.version) and Java $($Matches.major)"
+    Write-Host "Using Gradle $GradleVersion and Java $JavaMajor"
     & $GradleExe --no-daemon testDebugUnitTest assembleDebug
     if ($LASTEXITCODE -ne 0) { throw "TV Control build failed with exit code $LASTEXITCODE." }
 
