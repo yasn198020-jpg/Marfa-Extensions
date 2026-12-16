@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Locale;
 import java.util.Set;
 
 public final class DiscoveryCoordinator {
@@ -17,7 +18,7 @@ public final class DiscoveryCoordinator {
         String ip = response.getSourceAddress().getHostAddress();
         String udn = description == null ? null : normalizeUdn(description.udn);
         if (udn == null) udn = normalizeUdn(response.getUsn());
-        String key = udn != null ? "udn:" + udn.toLowerCase() : "ssdp:" + ip + ":" + safe(response.getSt());
+        String key = udn != null ? "udn:" + udn.toLowerCase(Locale.US) : "ssdp:" + ip + ":" + safe(response.getSt());
         String name = description != null && description.friendlyName != null
                 ? description.friendlyName : first(response.getServer(), response.getSt(), ip);
         String manufacturer = description == null ? null : description.manufacturer;
@@ -33,7 +34,7 @@ public final class DiscoveryCoordinator {
     }
     public synchronized void addNsd(String serviceName, String serviceType, InetAddress address, int port) {
         String ip = address == null ? null : address.getHostAddress();
-        String key = "nsd:" + safe(serviceType).toLowerCase() + ":" + safe(serviceName).toLowerCase();
+        String key = "nsd:" + safe(serviceType).toLowerCase(Locale.US) + ":" + safe(serviceName).toLowerCase(Locale.US);
         Set<String> sources = new LinkedHashSet<>(); sources.add("mDNS/DNS-SD");
         Set<String> types = new LinkedHashSet<>(); types.add(serviceType);
         merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,
@@ -57,7 +58,7 @@ public final class DiscoveryCoordinator {
     private static String normalizeUdn(String usn) {
         if (usn == null) return null;
         int split = usn.indexOf("::"); String value = split >= 0 ? usn.substring(0,split) : usn;
-        return value.toLowerCase().startsWith("uuid:") ? value : null;
+        return value.toLowerCase(Locale.US).startsWith("uuid:") ? value.toLowerCase(Locale.US) : null;
     }
     private static int port(String location) {
         try { return new URL(location).getPort() > 0 ? new URL(location).getPort() : 80; }
