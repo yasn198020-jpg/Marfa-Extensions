@@ -14,7 +14,7 @@ public class DiscoveryCoordinatorTest {
     @Test public void reportsManufacturerOnlyWhenDeviceDescriptionSaysSo() throws Exception {
         DiscoveryCoordinator c=new DiscoveryCoordinator();
         InetAddress ip=InetAddress.getByName("192.168.1.11");
-        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\\r\\nUSN: uuid:tv1::upnp:rootdevice\\r\\nST: upnp:rootdevice\\r\\n\\r\\n",ip);
+        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\r\nUSN: uuid:tv1::upnp:rootdevice\r\nST: upnp:rootdevice\r\n\r\n",ip);
         DeviceDescription d=new DeviceDescription("Living Room","TCL","Model X",null,null,"uuid:tv1",
                 "urn:schemas-upnp-org:device:Television:1");
         c.addSsdp(r,d);
@@ -25,7 +25,7 @@ public class DiscoveryCoordinatorTest {
         DiscoveryCoordinator c=new DiscoveryCoordinator();
         InetAddress ip=InetAddress.getByName("192.168.1.12");
         c.addNsd("TV","_googlecast._tcp.",ip,8009);
-        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\\r\\nST: upnp:rootdevice\\r\\n\\r\\n",ip);
+        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\n\r\n",ip);
         c.addSsdp(r,null);
         assertEquals(2,c.snapshot().size());
     }
