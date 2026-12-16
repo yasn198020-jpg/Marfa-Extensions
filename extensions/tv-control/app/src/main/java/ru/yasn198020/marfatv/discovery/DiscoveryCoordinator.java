@@ -15,7 +15,8 @@ public final class DiscoveryCoordinator {
     public synchronized void addSsdp(SsdpResponse response, DeviceDescription description) {
         if (response == null) return;
         String ip = response.getSourceAddress().getHostAddress();
-        String udn = description == null ? normalizeUdn(response.getUsn()) : normalizeUdn(description.udn);
+        String udn = description == null ? null : normalizeUdn(description.udn);
+        if (udn == null) udn = normalizeUdn(response.getUsn());
         String key = udn != null ? "udn:" + udn.toLowerCase() : "ssdp:" + ip + ":" + safe(response.getSt());
         String name = description != null && description.friendlyName != null
                 ? description.friendlyName : first(response.getServer(), response.getSt(), ip);
