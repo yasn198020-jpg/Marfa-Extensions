@@ -11,11 +11,11 @@ public class SsdpResponseParserTest {
         assertEquals("upnp:rootdevice",r.get("st"));
     }
     @Test public void acceptsResponseWithoutOptionalLocation() throws Exception {
-        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\\r\\nST: upnp:rootdevice\\r\\n\\r\\n",InetAddress.getLoopbackAddress());
+        SsdpResponse r=SsdpResponseParser.parse("HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\n\r\n",InetAddress.getLoopbackAddress());
         assertNotNull(r); assertNull(r.getLocation());
     }
     @Test public void rejectsResponseWithoutSearchTarget() throws Exception {
-        assertNull(SsdpResponseParser.parse("HTTP/1.1 200 OK\\r\\nSERVER: device\\r\\n\\r\\n",InetAddress.getLoopbackAddress()));
+        assertNull(SsdpResponseParser.parse("HTTP/1.1 200 OK\r\nSERVER: device\r\n\r\n",InetAddress.getLoopbackAddress()));
     }
     @Test public void rejectsMalformedAndNonSuccessResponses() throws Exception {
         InetAddress ip=InetAddress.getLoopbackAddress();
