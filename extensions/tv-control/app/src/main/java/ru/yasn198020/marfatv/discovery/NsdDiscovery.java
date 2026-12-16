@@ -8,6 +8,8 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class NsdDiscovery {
@@ -18,6 +20,7 @@ public final class NsdDiscovery {
     private final NsdManager manager;
     private final List<NsdManager.DiscoveryListener> active = new ArrayList<>();
     private final Queue<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
+    private final Set<String> seenServices = new HashSet<>();
     private final AtomicBoolean stopped = new AtomicBoolean(true);
     private Listener callback;
     private boolean resolving;
@@ -45,13 +48,7 @@ public final class NsdDiscovery {
                     if (stopped.get()) return;
                     synchronized (NsdDiscovery.this) {
                         String identity = service.getServiceName() + "|" + service.getServiceType();
-                        boolean duplicate = false;
-                        for (NsdServiceInfo queued : resolveQueue) {
-                            if (identity.equals(queued.getServiceName() + "|" + queued.getServiceType())) {
-                                duplicate = true; break;
-                            }
-                        }
-                        if (!duplicate) resolveQueue.add(service);
+                        if (seenServices.add(identity)) resolveQueue.add(service);
                         resolveNext();
                     }
                 }
@@ -95,6 +92,7 @@ public final class NsdDiscovery {
     public synchronized void stop() {
         stopped.set(true);
         resolveQueue.clear();
+        seenServices.clear();
         resolving = false;
         if (manager != null) {
             for (NsdManager.DiscoveryListener listener : new ArrayList<>(active)) {
