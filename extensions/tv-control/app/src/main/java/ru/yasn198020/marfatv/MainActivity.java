@@ -90,11 +90,18 @@ public class MainActivity extends Activity {
             @Override public void onService(String name, String type,
                     java.net.InetAddress address, int port) {
                 if (!scanActive) return;
-                coordinator.addNsd(name, type, address, port);
-                renderResults();
+                runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (!scanActive) return;
+                        coordinator.addNsd(name, type, address, port);
+                        renderResults();
+                    }
+                });
             }
             @Override public void onError(String message) {
-                if (scanActive) statusText.setText("mDNS: " + message);
+                if (scanActive) runOnUiThread(new Runnable() {
+                    @Override public void run() { if (scanActive) statusText.setText("mDNS: " + message); }
+                });
             }
         });
 
