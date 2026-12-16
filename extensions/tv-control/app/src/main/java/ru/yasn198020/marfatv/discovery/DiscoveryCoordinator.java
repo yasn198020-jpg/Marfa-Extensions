@@ -22,8 +22,10 @@ public final class DiscoveryCoordinator {
         String manufacturer = description == null ? null : description.manufacturer;
         String model = description == null ? null : first(description.modelName, description.modelNumber);
         String type = description == null ? "" : safe(description.deviceType).toLowerCase();
-        String classification = type.contains("mediarenderer") || type.contains("mediaserver")
-                || type.contains("television") ? "TV likely" : "Device type unknown";
+        String classification = type.contains("television")
+                ? "TV identity confirmed by device description"
+                : (type.contains("mediarenderer") || type.contains("mediaserver"))
+                    ? "TV likely" : "Device type unknown";
         Set<String> sources = new LinkedHashSet<>(); sources.add("SSDP/UPnP");
         merge(new DiscoveredDevice(key,name,manufacturer,model,ip,port(response.getLocation()),udn,
                 classification,sources,Collections.<String>emptySet(),System.currentTimeMillis()));
