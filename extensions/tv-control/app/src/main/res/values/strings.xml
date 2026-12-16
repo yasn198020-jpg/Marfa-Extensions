@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Marfa TV Control</string>
+    <string name="screen_title">Поиск телевизора</string>
+    <string name="wifi_hint">Телефон и телевизор должны быть подключены к одной сети Wi-Fi.</string>
+    <string name="find_tv">Найти телевизор</string>
+    <string name="cancel_search">Остановить поиск</string>
+    <string name="initial_status">Нажмите кнопку, чтобы найти устройства в локальной сети.</string>
+    <string name="results_title">Найденные устройства</string>
+    <string name="discovery_not_ready">Экран подготовлен. Механизм сетевого обнаружения подключается следующим этапом.</string>
+</resources>
