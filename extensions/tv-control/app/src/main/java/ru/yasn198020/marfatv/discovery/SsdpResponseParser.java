@@ -22,7 +22,7 @@ public final class SsdpResponseParser {
             String value = lines[i].substring(colon + 1).trim();
             if (!key.isEmpty() && !headers.containsKey(key)) headers.put(key, value);
         }
-        if (headers.isEmpty()) return null;
+        if (headers.isEmpty() || !headers.containsKey("st")) return null;
         return new SsdpResponse(headers, sourceAddress);
     }
 }
