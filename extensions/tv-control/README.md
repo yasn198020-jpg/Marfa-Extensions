@@ -24,12 +24,13 @@ No remote-control commands, background service, periodic scan, ADB, IR, MQTT, vo
 
 The repository currently contains the Gradle wrapper distribution properties but does not include the wrapper JAR/scripts. Use the configured Gradle 9.6.0 installation in DevBridge (or generate the standard Gradle wrapper locally before using `./gradlew`).
 
-From this directory, run:
+On Windows, run the included build script (it runs unit tests and creates the debug APK):
 
-```text
-gradle testDebugUnitTest
-gradle assembleDebug
+```powershell
+.\\build.ps1
 ```
+
+The script uses `$env:GRADLE_HOME\\bin\\gradle.bat` when available, otherwise Gradle from `PATH`.
 
 The expected debug APK is:
 
