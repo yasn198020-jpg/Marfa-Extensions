@@ -4,7 +4,7 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class DiscoveryScreenStateTest {
-    @Test public void scanningShowsProgressAndAllowsCancellation() {
+    @Test public void scanningStateShowsProgress() {
         assertTrue(ScanPresentation.isProgressVisible(ScanState.SCANNING));
         assertFalse(ScanPresentation.isScanButtonEnabled(ScanState.SCANNING));
     }
