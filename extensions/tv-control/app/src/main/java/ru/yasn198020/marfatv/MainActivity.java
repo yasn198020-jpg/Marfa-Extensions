@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == REQUEST_LOCAL_NETWORK) {
             if (grantResults.length > 0
-                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) startScan();
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) beginUserRequestedScan();
             else renderState(ScanState.PERMISSION_REQUIRED);
         }
     }
