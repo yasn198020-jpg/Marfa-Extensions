@@ -2,6 +2,9 @@ package ru.yasn198020.marfatv;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
@@ -39,6 +42,7 @@ public class MainActivity extends Activity {
     private NsdDiscovery nsd;
     private DiscoveryCoordinator coordinator;
     private boolean scanActive;
+    private BroadcastReceiver networkReceiver;
     private final Runnable scanTimeout = new Runnable() {
         @Override public void run() { finishScan("Поиск завершён"); }
     };
@@ -84,6 +88,7 @@ public class MainActivity extends Activity {
         renderState(ScanState.SCANNING);
         statusText.setText("Поиск через SSDP/UPnP и mDNS/DNS-SD…");
         acquireMulticastLock();
+        registerNetworkMonitor();
 
         nsd = new NsdDiscovery(this);
         nsd.start(new NsdDiscovery.Listener() {
@@ -128,6 +133,7 @@ public class MainActivity extends Activity {
         if (!scanActive) return;
         scanActive = false;
         handler.removeCallbacks(scanTimeout);
+        unregisterNetworkMonitor();
         if (ssdp != null) { ssdp.cancel(); ssdp = null; }
         if (nsd != null) { nsd.stop(); nsd = null; }
         releaseMulticastLock();
@@ -203,6 +209,25 @@ public class MainActivity extends Activity {
         return out.toString();
     }
 
+    private void registerNetworkMonitor() {
+        if (networkReceiver != null) return;
+        networkReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                if (scanActive && !isWifiConnected()) finishScan("Wi-Fi отключился");
+            }
+        };
+        IntentFilter filter = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
+        filter.addAction(WifiManager.NETWORK_STATE_CHANGED_ACTION);
+        registerReceiver(networkReceiver, filter);
+    }
+
+    private void unregisterNetworkMonitor() {
+        if (networkReceiver != null) {
+            try { unregisterReceiver(networkReceiver); } catch (IllegalArgumentException ignored) { }
+            networkReceiver = null;
+        }
+    }
+
     private void acquireMulticastLock() {
         try {
             WifiManager wifi = (WifiManager) getApplicationContext()
@@ -256,6 +281,11 @@ public class MainActivity extends Activity {
         if (state == ScanState.SCANNING) scanButton.setEnabled(true);
     }
 
+    @Override protected void onStop() {
+        if (scanActive) finishScan("Поиск остановлен при уходе с экрана");
+        super.onStop();
+    }
+
     @Override protected void onDestroy() {
         handler.removeCallbacks(scanTimeout);
         if (scanActive) {
@@ -263,6 +293,7 @@ public class MainActivity extends Activity {
             if (ssdp != null) ssdp.cancel();
             if (nsd != null) nsd.stop();
         }
+        unregisterNetworkMonitor();
         releaseMulticastLock();
         super.onDestroy();
     }
