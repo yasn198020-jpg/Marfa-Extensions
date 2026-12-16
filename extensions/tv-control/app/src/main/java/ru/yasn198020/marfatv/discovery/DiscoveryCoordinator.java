@@ -26,7 +26,7 @@ public final class DiscoveryCoordinator {
         String type = description == null ? "" : safe(description.deviceType).toLowerCase();
         String classification = type.contains("television")
                 ? "TV identity confirmed by device description"
-                : (type.contains("mediarenderer") || type.contains("mediaserver"))
+                : type.contains("mediarenderer")
                     ? "TV likely" : "Device type unknown";
         Set<String> sources = new LinkedHashSet<>(); sources.add("SSDP/UPnP");
         merge(new DiscoveredDevice(key,name,manufacturer,model,ip,port(response.getLocation()),udn,
@@ -34,11 +34,15 @@ public final class DiscoveryCoordinator {
     }
     public synchronized void addNsd(String serviceName, String serviceType, InetAddress address, int port) {
         String ip = address == null ? null : address.getHostAddress();
-        String key = "nsd:" + safe(serviceType).toLowerCase(Locale.US) + ":" + safe(serviceName).toLowerCase(Locale.US);
+        String key = "nsd:" + safe(serviceType).toLowerCase(Locale.US) + ":"
+                + safe(serviceName).toLowerCase(Locale.US) + ":" + safe(ip) + ":" + port;
         Set<String> sources = new LinkedHashSet<>(); sources.add("mDNS/DNS-SD");
         Set<String> types = new LinkedHashSet<>(); types.add(serviceType);
+        String normalizedType = safe(serviceType).toLowerCase(Locale.US);
+        String classification = normalizedType.contains("airplay")
+                ? "Device type unknown" : "TV likely";
         merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,
-                "TV likely",sources,types,System.currentTimeMillis()));
+                classification,sources,types,System.currentTimeMillis()));
     }
     private void merge(DiscoveredDevice incoming) {
         DiscoveredDevice old = devices.get(incoming.key);
