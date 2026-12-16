@@ -47,14 +47,16 @@ public final class SsdpDiscovery {
                 s.send(new DatagramPacket(bytes,bytes.length,group,1900));
             }
             long deadline = System.currentTimeMillis() + 8500;
+            int acceptedResponses = 0;
             byte[] buffer = new byte[16384];
             while (!cancelled.get() && System.currentTimeMillis() < deadline) {
                 DatagramPacket packet = new DatagramPacket(buffer,buffer.length);
                 try { s.receive(packet); } catch (java.net.SocketTimeoutException timeout) { continue; }
                 String raw = new String(packet.getData(),packet.getOffset(),packet.getLength(),"US-ASCII");
                 SsdpResponse parsed = SsdpResponseParser.parse(raw,packet.getAddress());
-                if (parsed == null) continue;
-                DeviceDescription description = fetchDescription(parsed);
+                if (parsed == null || acceptedResponses >= 48) continue;
+                acceptedResponses++;
+                DeviceDescription description = acceptedResponses <= 8 ? fetchDescription(parsed) : null;
                 final SsdpResponse result = parsed; final DeviceDescription info = description;
                 main.post(() -> { if (!cancelled.get()) listener.onDevice(result,info); });
             }
@@ -73,7 +75,7 @@ public final class SsdpDiscovery {
             InetAddress target = InetAddress.getByName(url.getHost());
             if (!target.equals(response.getSourceAddress())) return null;
             connection = (HttpURLConnection) url.openConnection();
-            connection.setConnectTimeout(900); connection.setReadTimeout(900);
+            connection.setConnectTimeout(600); connection.setReadTimeout(600);
             connection.setInstanceFollowRedirects(false);
             connection.setRequestProperty("Connection","close");
             try (InputStream in = connection.getInputStream()) {
