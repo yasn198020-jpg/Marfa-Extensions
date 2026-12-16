@@ -20,10 +20,10 @@ public final class DiscoveryCoordinator {
         if (udn == null) udn = normalizeUdn(response.getUsn());
         String key = udn != null ? "udn:" + udn.toLowerCase(Locale.US) : "ssdp:" + ip + ":" + safe(response.getSt());
         String name = description != null && description.friendlyName != null
-                ? description.friendlyName : first(response.getServer(), response.getSt(), ip);
+                ? description.friendlyName : "Устройство " + ip;
         String manufacturer = description == null ? null : description.manufacturer;
         String model = description == null ? null : first(description.modelName, description.modelNumber);
-        String type = description == null ? "" : safe(description.deviceType).toLowerCase();
+        String type = description == null ? "" : safe(description.deviceType).toLowerCase(Locale.US);
         String classification = type.contains("television")
                 ? "TV identity confirmed by device description"
                 : type.contains("mediarenderer")
@@ -61,11 +61,12 @@ public final class DiscoveryCoordinator {
     public synchronized void clear() { devices.clear(); }
     private static String normalizeUdn(String usn) {
         if (usn == null) return null;
-        int split = usn.indexOf("::"); String value = split >= 0 ? usn.substring(0,split) : usn;
+        String trimmed = usn.trim();
+        int split = trimmed.indexOf("::"); String value = split >= 0 ? trimmed.substring(0,split) : trimmed;
         return value.toLowerCase(Locale.US).startsWith("uuid:") ? value.toLowerCase(Locale.US) : null;
     }
     private static int port(String location) {
-        try { return new URL(location).getPort() > 0 ? new URL(location).getPort() : 80; }
+        try { URL url = new URL(location); return url.getPort() > 0 ? url.getPort() : 80; }
         catch (Exception e) { return 0; }
     }
     private static String first(String a,String b) { return a == null || a.trim().isEmpty() ? b : a; }
