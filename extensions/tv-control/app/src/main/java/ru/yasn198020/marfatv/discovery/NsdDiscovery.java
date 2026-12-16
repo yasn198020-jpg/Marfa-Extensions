@@ -4,8 +4,10 @@ import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import java.net.InetAddress;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class NsdDiscovery {
@@ -15,15 +17,22 @@ public final class NsdDiscovery {
     }
     private final NsdManager manager;
     private final List<NsdManager.DiscoveryListener> active = new ArrayList<>();
+    private final Queue<NsdServiceInfo> resolveQueue = new ArrayDeque<>();
     private final AtomicBoolean stopped = new AtomicBoolean(true);
+    private Listener callback;
+    private boolean resolving;
+
     public NsdDiscovery(Context context) {
         manager = (NsdManager) context.getApplicationContext().getSystemService(Context.NSD_SERVICE);
     }
-    public synchronized void start(final Listener callback) {
-        stop(); stopped.set(false);
-        if (manager == null) { callback.onError("mDNS недоступен на этом устройстве"); return; }
+
+    public synchronized void start(final Listener listener) {
+        stop();
+        callback = listener;
+        stopped.set(false);
+        if (manager == null) { listener.onError("mDNS недоступен на этом устройстве"); return; }
         for (final String type : ServiceTypeRegistry.getTypes()) {
-            final NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
+            final NsdManager.DiscoveryListener discoveryListener = new NsdManager.DiscoveryListener() {
                 @Override public void onDiscoveryStarted(String serviceType) { }
                 @Override public void onStartDiscoveryFailed(String serviceType,int errorCode) {
                     synchronized (NsdDiscovery.this) { active.remove(this); }
@@ -34,30 +43,65 @@ public final class NsdDiscovery {
                 @Override public void onDiscoveryStopped(String serviceType) { }
                 @Override public void onServiceFound(NsdServiceInfo service) {
                     if (stopped.get()) return;
-                    try {
-                        manager.resolveService(service,new NsdManager.ResolveListener() {
-                            @Override public void onResolveFailed(NsdServiceInfo info,int errorCode) { }
-                            @Override public void onServiceResolved(NsdServiceInfo info) {
-                                if (!stopped.get()) callback.onService(info.getServiceName(),
-                                        info.getServiceType(),info.getHost(),info.getPort());
+                    synchronized (NsdDiscovery.this) {
+                        String identity = service.getServiceName() + "|" + service.getServiceType();
+                        boolean duplicate = false;
+                        for (NsdServiceInfo queued : resolveQueue) {
+                            if (identity.equals(queued.getServiceName() + "|" + queued.getServiceType())) {
+                                duplicate = true; break;
                             }
-                        });
-                    } catch (Exception ignored) { }
+                        }
+                        if (!duplicate) resolveQueue.add(service);
+                        resolveNext();
+                    }
                 }
                 @Override public void onServiceLost(NsdServiceInfo service) { }
             };
-            active.add(listener);
-            try { manager.discoverServices(type,NsdManager.PROTOCOL_DNS_SD,listener); }
-            catch (Exception e) { active.remove(listener); }
+            active.add(discoveryListener);
+            try { manager.discoverServices(type,NsdManager.PROTOCOL_DNS_SD,discoveryListener); }
+            catch (Exception e) { active.remove(discoveryListener); }
         }
     }
+
+    private synchronized void resolveNext() {
+        if (stopped.get() || resolving || resolveQueue.isEmpty() || manager == null) return;
+        final NsdServiceInfo next = resolveQueue.poll();
+        resolving = true;
+        try {
+            manager.resolveService(next,new NsdManager.ResolveListener() {
+                @Override public void onResolveFailed(NsdServiceInfo info,int errorCode) {
+                    synchronized (NsdDiscovery.this) {
+                        resolving = false;
+                        resolveNext();
+                    }
+                }
+                @Override public void onServiceResolved(NsdServiceInfo info) {
+                    synchronized (NsdDiscovery.this) {
+                        resolving = false;
+                        if (!stopped.get() && callback != null) {
+                            callback.onService(info.getServiceName(),info.getServiceType(),
+                                    info.getHost(),info.getPort());
+                        }
+                        resolveNext();
+                    }
+                }
+            });
+        } catch (Exception e) {
+            resolving = false;
+            resolveNext();
+        }
+    }
+
     public synchronized void stop() {
         stopped.set(true);
+        resolveQueue.clear();
+        resolving = false;
         if (manager != null) {
             for (NsdManager.DiscoveryListener listener : new ArrayList<>(active)) {
                 try { manager.stopServiceDiscovery(listener); } catch (Exception ignored) { }
             }
         }
         active.clear();
+        callback = null;
     }
 }
