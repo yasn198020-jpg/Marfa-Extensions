@@ -51,7 +51,7 @@ public final class AndroidTvRemotePairing implements Closeable {
             return session;
         } catch (Exception e) {
             session.close();
-            throw e;
+            throw session.diagnostic("установка TLS-соединения / начальный обмен", e);
         }
     }
 
@@ -93,22 +93,24 @@ public final class AndroidTvRemotePairing implements Closeable {
                 AndroidTvRemoteProto.Message reply = AndroidTvRemoteProto.parse(frame);
                 stage = "проверка статуса телевизора";
                 checkStatus(reply);
-            if (reply.has(FIELD_PAIRING_REQUEST_ACK)) {
-                AndroidTvRemoteProto.Writer encoding = new AndroidTvRemoteProto.Writer()
-                        .varint(1, 3).varint(2, 6);
-                AndroidTvRemoteProto.Writer options = new AndroidTvRemoteProto.Writer()
-                        .message(1, encoding).varint(3, 1);
-                AndroidTvRemoteProto.writeFrame(socket.getOutputStream(),
-                        outer().message(FIELD_OPTIONS, options).toByteArray());
-            } else if (reply.has(FIELD_OPTIONS)) {
-                AndroidTvRemoteProto.Writer encoding = new AndroidTvRemoteProto.Writer()
-                        .varint(1, 3).varint(2, 6);
-                AndroidTvRemoteProto.Writer config = new AndroidTvRemoteProto.Writer()
-                        .message(1, encoding).varint(2, 1);
-                AndroidTvRemoteProto.writeFrame(socket.getOutputStream(),
-                        outer().message(30, config).toByteArray());
-            } else if (reply.has(FIELD_CONFIGURATION_ACK)) {
-                return;
+                if (reply.has(FIELD_PAIRING_REQUEST_ACK)) {
+                    stage = "отправка options";
+                    AndroidTvRemoteProto.Writer encoding = new AndroidTvRemoteProto.Writer()
+                            .varint(1, 3).varint(2, 6);
+                    AndroidTvRemoteProto.Writer options = new AndroidTvRemoteProto.Writer()
+                            .message(1, encoding).varint(3, 1);
+                    AndroidTvRemoteProto.writeFrame(socket.getOutputStream(),
+                            outer().message(FIELD_OPTIONS, options).toByteArray());
+                } else if (reply.has(FIELD_OPTIONS)) {
+                    stage = "отправка configuration";
+                    AndroidTvRemoteProto.Writer encoding = new AndroidTvRemoteProto.Writer()
+                            .varint(1, 3).varint(2, 6);
+                    AndroidTvRemoteProto.Writer config = new AndroidTvRemoteProto.Writer()
+                            .message(1, encoding).varint(2, 1);
+                    AndroidTvRemoteProto.writeFrame(socket.getOutputStream(),
+                            outer().message(30, config).toByteArray());
+                } else if (reply.has(FIELD_CONFIGURATION_ACK)) {
+                    return;
                 } else {
                     throw new IOException("Неожиданный ответ телевизора на запрос сопряжения");
                 }
@@ -118,7 +120,6 @@ public final class AndroidTvRemotePairing implements Closeable {
         }
         throw new IOException("Телевизор не завершил подготовку сопряжения");
     }
-
     /** Sends the certificate-bound proof derived from the six-character hexadecimal code. */
     public void finish(String code) throws Exception {
         String normalized = code == null ? "" : code.trim().toUpperCase(Locale.US);
