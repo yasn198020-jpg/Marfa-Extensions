@@ -39,6 +39,8 @@ import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
 import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteControl;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Foreground-only, manually started TV discovery screen. */
 public class MainActivity extends Activity {
@@ -57,6 +59,8 @@ public class MainActivity extends Activity {
     private boolean scanActive;
     private LinearLayout remotePanel;
     private AndroidTvRemoteControl remoteControl;
+    // Network writes must never run on Android's UI thread; preserve key order.
+    private final ExecutorService remoteCommandExecutor = Executors.newSingleThreadExecutor();
     private BroadcastReceiver networkReceiver;
     private final Runnable scanTimeout = new Runnable() {
         @Override public void run() { finishScan("Поиск завершён"); }
@@ -638,15 +642,31 @@ public class MainActivity extends Activity {
     }
 
     private void sendRemoteKey(int keyCode) {
-        AndroidTvRemoteControl client = remoteControl;
+        final AndroidTvRemoteControl client = remoteControl;
         if (client == null || !client.isConnected()) {
             Toast.makeText(this, "Сначала подключите пульт к телевизору", Toast.LENGTH_SHORT).show();
             return;
         }
         try {
-            client.sendKey(keyCode);
-        } catch (Exception e) {
-            Toast.makeText(this, "Не удалось отправить команду: " + e.getMessage(),
+            remoteCommandExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        client.sendKey(keyCode);
+                    } catch (final Exception e) {
+                        final String detail = e.getClass().getSimpleName()
+                                + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                        runOnUiThread(new Runnable() {
+                            @Override public void run() {
+                                Toast.makeText(MainActivity.this,
+                                        "Не удалось отправить команду: " + detail,
+                                        Toast.LENGTH_LONG).show();
+                            }
+                        });
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Очередь команд недоступна: " + e.getClass().getSimpleName(),
                     Toast.LENGTH_LONG).show();
         }
     }
@@ -755,6 +775,7 @@ public class MainActivity extends Activity {
         }
         unregisterNetworkMonitor();
         releaseMulticastLock();
+        remoteCommandExecutor.shutdownNow();
         if (remoteControl != null) { remoteControl.close(); remoteControl = null; }
         super.onDestroy();
     }
