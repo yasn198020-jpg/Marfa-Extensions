@@ -161,8 +161,17 @@ public final class AndroidTvRemoteControl implements Closeable {
 
     private void write(byte[] payload) throws IOException {
         synchronized (writeLock) {
-            if (socket == null || socket.isClosed()) throw new IOException("Соединение с телевизором закрыто");
-            AndroidTvRemoteProto.writeFrame(socket.getOutputStream(), payload);
+            SSLSocket current = socket;
+            if (current == null || current.isClosed() || !current.isConnected()) {
+                throw new IOException("Соединение с телевизором уже закрыто");
+            }
+            try {
+                AndroidTvRemoteProto.writeFrame(current.getOutputStream(), payload);
+            } catch (IOException e) {
+                throw new IOException("Ошибка записи команды в канал Android TV Remote: "
+                        + e.getClass().getSimpleName()
+                        + (e.getMessage() == null ? "" : ": " + e.getMessage()), e);
+            }
         }
     }
 
@@ -189,9 +198,11 @@ public final class AndroidTvRemoteControl implements Closeable {
     }
 
     private void closeSocket() {
-        SSLSocket current = socket;
-        socket = null;
-        if (current != null) try { current.close(); } catch (IOException ignored) { }
+        synchronized (writeLock) {
+            SSLSocket current = socket;
+            socket = null;
+            if (current != null) try { current.close(); } catch (IOException ignored) { }
+        }
     }
 
     @Override public void close() {
