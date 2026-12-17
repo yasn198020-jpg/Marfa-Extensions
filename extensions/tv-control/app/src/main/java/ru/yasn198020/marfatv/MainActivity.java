@@ -17,6 +17,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import ru.yasn198020.marfatv.discovery.DeviceDescription;
@@ -24,6 +25,9 @@ import ru.yasn198020.marfatv.discovery.DiscoveredDevice;
 import ru.yasn198020.marfatv.discovery.DiscoveryCoordinator;
 import ru.yasn198020.marfatv.discovery.NsdDiscovery;
 import ru.yasn198020.marfatv.discovery.SsdpDiscovery;
+import ru.yasn198020.marfatv.discovery.UpnpInspector;
+import ru.yasn198020.marfatv.discovery.UpnpControlClient;
+import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
 import java.util.List;
 
@@ -169,6 +173,7 @@ public class MainActivity extends Activity {
             info.append("IP: ").append(device.ipAddress == null ? "не определён" : device.ipAddress);
             info.append("\nИсточник: ").append(join(device.sources));
             info.append("\nТип: ").append(device.classification);
+            if (!device.serviceTypes.isEmpty()) info.append("\nСлужбы: ").append(join(device.serviceTypes));
             details.setText(info.toString());
             details.setTextSize(14);
             details.setTextColor(0xff536273);
@@ -184,11 +189,116 @@ public class MainActivity extends Activity {
                 }
             });
             card.addView(choose);
+
+            Button inspect = new Button(this);
+            inspect.setText("Исследовать возможности");
+            inspect.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View view) { inspectDevice(device, card); }
+            });
+            card.addView(inspect);
+
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = 12;
             resultsContainer.addView(card, lp);
         }
+    }
+
+
+    private void inspectDevice(final DiscoveredDevice device, final LinearLayout card) {
+        final TextView reportView = new TextView(this);
+        reportView.setText("Исследование устройства…");
+        reportView.setTextSize(14);
+        reportView.setTextColor(0xff263746);
+        card.addView(reportView);
+        if (device.descriptionUrl == null) {
+            reportView.setText("UPnP-описание не объявлено. Найдены сетевые службы: "
+                    + (device.serviceTypes.isEmpty() ? "нет дополнительных сведений" : join(device.serviceTypes))
+                    + "\nЭто не означает, что управление невозможно. Для Android TV / Google TV может потребоваться сопряжение; AirPlay и Cast сами по себе не подтверждают управление громкостью.");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override public void run() {
+                try {
+                    UpnpInspector.Report report = new UpnpInspector().inspect(device.descriptionUrl, device.ipAddress);
+                    final UpnpInspector.ServiceResult volume = report.volumeService();
+                    final int[] currentVolume = new int[]{-1};
+                    if (volume != null) {
+                        try { currentVolume[0] = new UpnpControlClient().getVolume(
+                                new java.net.URL(device.descriptionUrl), device.ipAddress, volume.service); }
+                        catch (Exception ignored) { currentVolume[0] = -1; }
+                    }
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            StringBuilder text = new StringBuilder();
+                            text.append("Производитель: ").append(report.device.manufacturer == null ? "не определён" : report.device.manufacturer);
+                            text.append("\nМодель: ").append(report.device.modelName == null ? "не определена" : report.device.modelName);
+                            text.append("\nТип UPnP: ").append(report.device.deviceType == null ? "не указан" : report.device.deviceType);
+                            text.append("\nОбнаружено служб: ").append(report.services.size());
+                            for (UpnpInspector.ServiceResult item : report.services) {
+                                text.append("\n\n• ").append(item.service.serviceType == null ? "Служба без типа" : item.service.serviceType);
+                                if (item.description != null) {
+                                    text.append("\nДействия: ").append(join(item.description.actions));
+                                } else {
+                                    text.append("\nОписание действий: ").append(item.error == null ? "не получено" : item.error);
+                                }
+                            }
+                            if (volume == null) {
+                                text.append("\n\nГромкость по UPnP: не обнаружена.");
+                                text.append("\nЭто не доказывает отсутствие громкости: может требоваться протокол производителя или сопряжение.");
+                            } else if (currentVolume[0] >= 0) {
+                                text.append("\n\nГромкость UPnP: ").append(currentVolume[0]).append("/100. Ниже доступен регулятор.");
+                            } else {
+                                text.append("\n\nКоманды GetVolume и SetVolume объявлены, но чтение громкости не удалось. Возможны ограничения прошивки или SOAP.");
+                            }
+                            reportView.setText(text.toString());
+                            if (volume != null) {
+                                TextView label = new TextView(MainActivity.this);
+                                label.setText("Громкость телевизора");
+                                card.addView(label);
+                                final SeekBar slider = new SeekBar(MainActivity.this);
+                                slider.setMax(100);
+                                if (currentVolume[0] >= 0) slider.setProgress(currentVolume[0]);
+                                card.addView(slider);
+                                slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                                    private boolean userTracking;
+                                    @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) { }
+                                    @Override public void onStartTrackingTouch(SeekBar bar) { userTracking = true; }
+                                    @Override public void onStopTrackingTouch(final SeekBar bar) {
+                                        if (!userTracking) return;
+                                        userTracking = false;
+                                        final int value = bar.getProgress();
+                                        new Thread(new Runnable() {
+                                            @Override public void run() {
+                                                try {
+                                                    new UpnpControlClient().setVolume(new java.net.URL(device.descriptionUrl),
+                                                            device.ipAddress, volume.service, value);
+                                                    runOnUiThread(new Runnable() {
+                                                        @Override public void run() {
+                                                            Toast.makeText(MainActivity.this, "Громкость установлена: " + value, Toast.LENGTH_SHORT).show();
+                                                        }
+                                                    });
+                                                } catch (final Exception e) {
+                                                    runOnUiThread(new Runnable() {
+                                                        @Override public void run() {
+                                                            Toast.makeText(MainActivity.this, "Не удалось изменить громкость: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                                                        }
+                                                    });
+                                                }
+                                            }
+                                        }).start();
+                                    }
+                                });
+                            }
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() { reportView.setText("Не удалось исследовать устройство: " + e.getMessage()); }
+                    });
+                }
+            }
+        }, "Marfa-TV-Inspector").start();
     }
 
     private void showSavedSelection() {
