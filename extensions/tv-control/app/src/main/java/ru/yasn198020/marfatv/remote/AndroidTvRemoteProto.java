@@ -59,37 +59,40 @@ final class AndroidTvRemoteProto {
     static Message parse(byte[] bytes) throws IOException {
         Message result = new Message();
         ByteArrayInputStream in = new ByteArrayInputStream(bytes);
-        while (in.available() > 0) {
-            long tag = readVarint(in);
-            int field = (int) (tag >>> 3);
-            int wire = (int) (tag & 7);
-            if (field <= 0) throw new IOException("Некорректное поле protobuf");
-            if (wire == 0) {
-                List<Long> values = result.numbers.get(field);
-                if (values == null) { values = new ArrayList<>(); result.numbers.put(field, values); }
-                values.add(readVarint(in));
-            } else if (wire == 2) {
-                long length = readVarint(in);
-                if (length < 0 || length > in.available() || length > 65536) {
-                    throw new IOException("Некорректная длина сообщения protobuf");
-                }
-                byte[] value = new byte[(int) length];
-                int read = in.read(value);
-                if (read != value.length) throw new EOFException("Оборванное сообщение protobuf");
-                List<byte[]> values = result.blobs.get(field);
-                if (values == null) { values = new ArrayList<>(); result.blobs.put(field, values); }
-                values.add(value);
-            } else if (wire == 1) {
-                skip(in, 8);
-            } else if (wire == 5) {
-                skip(in, 4);
-            } else {
-                throw new IOException("Неподдерживаемый тип поля protobuf: " + wire);
+        int field = -1, wire = -1;
+        try {
+            while (in.available() > 0) {
+                long tag = readVarint(in); field = (int)(tag >>> 3); wire = (int)(tag & 7);
+                if (field <= 0) throw new IOException("Некорректное поле protobuf");
+                if (wire == 0) {
+                    List<Long> values = result.numbers.get(field);
+                    if (values == null) { values = new ArrayList<>(); result.numbers.put(field, values); }
+                    values.add(readVarint(in));
+                } else if (wire == 2) {
+                    long length = readVarint(in);
+                    if (length < 0 || length > in.available() || length > 65536)
+                        throw new IOException("Некорректная длина поля " + field + ": заявлено " + length + ", доступно " + in.available());
+                    byte[] value = new byte[(int)length]; int offset = 0;
+                    while (offset < value.length) { int count = in.read(value, offset, value.length-offset); if (count < 0) throw new EOFException("Оборванное поле " + field); offset += count; }
+                    List<byte[]> values = result.blobs.get(field);
+                    if (values == null) { values = new ArrayList<>(); result.blobs.put(field, values); }
+                    values.add(value);
+                } else if (wire == 1 || wire == 5) {
+                    int required = wire == 1 ? 8 : 4, available = in.available();
+                    if (available < required) throw new EOFException("Оборванное поле protobuf: field=" + field + ", wire=" + wire + ", требуется=" + required + ", осталось=" + available);
+                    skip(in, required);
+                } else throw new IOException("Неподдерживаемый тип поля protobuf: " + wire + ", field=" + field);
             }
+            return result;
+        } catch (IOException ex) {
+            throw new IOException(ex.getMessage() + "\nЭтап: разбор protobuf\nПоле: " + field + ", wire type: " + wire + "\nОстаток кадра: " + in.available() + " байт\nКадр (hex): " + toHex(bytes), ex);
         }
-        return result;
     }
-
+    private static String toHex(byte[] bytes) {
+        StringBuilder out = new StringBuilder(bytes.length * 2);
+        for (byte value : bytes) out.append(String.format(java.util.Locale.US, "%02X", value & 0xff));
+        return out.toString();
+    }
     static void writeFrame(OutputStream out, byte[] payload) throws IOException {
         writeVarint(out, payload.length);
         out.write(payload);
