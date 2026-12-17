@@ -4,15 +4,18 @@ Standalone Android application for manually discovering a television on the same
 
 ## Current scope
 
-- User-started SSDP/UPnP discovery and DNS-SD discovery through Android `NsdManager`.
-- Parses UPnP device descriptions with bounded input and external-entity protections.
-- Shows available name, manufacturer, model, IP address, discovery source and classification.
+- User-started SSDP/UPnP discovery and DNS-SD discovery through Android NsdManager for Google Cast, Android TV Remote, AirPlay, Roku ECP, Samsung, LG webOS, Sony and DIAL service types.
+- Merges advertisements from the same IP and retains DNS-SD TXT attributes and UPnP service types.
+- Parses UPnP device identity, service descriptors and SCPD action lists with bounded XML input and external-entity protections.
+- Shows an evidence-based capability report for a selected device.
+- Reads and changes volume through UPnP RenderingControl only when both GetVolume and SetVolume are advertised. Volume writes require an explicit slider gesture.
+- Shows when Android TV Remote, Cast, AirPlay or vendor services are detected but require a separate pairing/control adapter.
 - Saves only the device explicitly selected by the user.
 - Stops discovery after approximately 10.5 seconds, on manual cancellation, or when the Activity is destroyed.
 - Acquires the Wi-Fi multicast lock only during an active scan.
 - Minimum Android version: 5.1.1 / API 22.
 
-No remote-control commands, background service, periodic scan, ADB, IR, MQTT, voice integration or Marfa IPC are included yet.
+This is not yet a universal remote for every manufacturer. Authenticated Android TV Remote v2, Samsung and LG webOS control adapters still require pairing workflows. Roku ECP is identified but is not used for third-party remote commands.
 
 ## Build requirements
 

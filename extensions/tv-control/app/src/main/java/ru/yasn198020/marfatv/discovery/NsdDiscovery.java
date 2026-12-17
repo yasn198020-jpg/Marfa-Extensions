@@ -80,7 +80,7 @@ public final class NsdDiscovery {
                         resolving = false;
                         if (!stopped.get() && callback != null) {
                             Map<String,String> attributes=new LinkedHashMap<>();
-                            for(Map.Entry<String,byte[]> entry:info.getAttributes().entrySet()) attributes.put(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8));
+                            if(info.getAttributes()!=null) for(Map.Entry<String,byte[]> entry:info.getAttributes().entrySet()) if(entry.getValue()!=null) attributes.put(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8));
                             callback.onService(info.getServiceName(),info.getServiceType(),
                                     info.getHost(),info.getPort(),attributes);
                         }

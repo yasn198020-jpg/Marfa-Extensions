@@ -213,9 +213,19 @@ public class MainActivity extends Activity {
         reportView.setTextColor(0xff263746);
         card.addView(reportView);
         if (device.descriptionUrl == null) {
-            reportView.setText("UPnP-описание не объявлено. Найдены сетевые службы: "
-                    + (device.serviceTypes.isEmpty() ? "нет дополнительных сведений" : join(device.serviceTypes))
-                    + "\nЭто не означает, что управление невозможно. Для Android TV / Google TV может потребоваться сопряжение; AirPlay и Cast сами по себе не подтверждают управление громкостью.");
+            StringBuilder hint = new StringBuilder("UPnP-описание не объявлено. Сетевые службы: ");
+            hint.append(device.serviceTypes.isEmpty() ? "не определены" : join(device.serviceTypes));
+            for (String type : device.serviceTypes) {
+                String t = type.toLowerCase(java.util.Locale.US);
+                if (t.contains("androidtvremote")) hint.append("\\nAndroid TV Remote v2: обнаружен протокол управления; для команд и громкости требуется защищённое сопряжение с кодом на экране. Сопряжение в этой версии ещё не реализовано.");
+                else if (t.contains("googlecast")) hint.append("\\nGoogle Cast: обнаружен приёмник трансляции. Это не подтверждает наличие команд управления громкостью телевизора.");
+                else if (t.contains("airplay")) hint.append("\\nAirPlay: обнаружена служба передачи/трансляции; управление телевизором не подтверждено.");
+                else if (t.contains("roku-ecp")) hint.append("\\nRoku ECP: обнаружена служба. Управляющие команды не включены; доступность ограничивается настройками и правилами платформы.");
+                else if (t.contains("samsung")) hint.append("\\nSamsung: обнаружена фирменная служба; для управления может требоваться подтверждение на экране и токен.");
+                else if (t.contains("webos") || t.contains("lgsmarttv")) hint.append("\\nLG webOS: обнаружена служба; управление обычно требует подтверждения сопряжения.");
+            }
+            hint.append("\\nЭто не означает, что телевизор не умеет управлять громкостью: сейчас нет доступного UPnP-адреса управления.");
+            reportView.setText(hint.toString());
             return;
         }
         new Thread(new Runnable() {
