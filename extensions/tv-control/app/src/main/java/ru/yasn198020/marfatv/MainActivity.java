@@ -29,6 +29,7 @@ import ru.yasn198020.marfatv.discovery.UpnpInspector;
 import ru.yasn198020.marfatv.discovery.UpnpControlClient;
 import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
+import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
 import java.util.List;
 
 /** Foreground-only, manually started TV discovery screen. */
@@ -198,6 +199,36 @@ public class MainActivity extends Activity {
             });
             card.addView(inspect);
 
+            if (hasAndroidTvRemote(device)) {
+                Button remoteCheck = new Button(this);
+                remoteCheck.setText("Проверить Android TV Remote");
+                remoteCheck.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        remoteCheck.setEnabled(false);
+                        remoteCheck.setText("Проверка портов…");
+                        final TextView remoteReport = new TextView(MainActivity.this);
+                        remoteReport.setText("Проверяю сетевые каналы Android TV Remote v2…");
+                        remoteReport.setTextSize(14);
+                        remoteReport.setTextColor(0xff263746);
+                        card.addView(remoteReport);
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                final AndroidTvRemoteProbe.Result result =
+                                        AndroidTvRemoteProbe.check(device.ipAddress, device.port);
+                                runOnUiThread(new Runnable() {
+                                    @Override public void run() {
+                                        remoteReport.setText(result.report);
+                                        remoteCheck.setEnabled(true);
+                                        remoteCheck.setText("Повторить проверку Android TV Remote");
+                                    }
+                                });
+                            }
+                        }, "Marfa-AndroidTVRemote-Probe").start();
+                    }
+                });
+                card.addView(remoteCheck);
+            }
+
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = 12;
@@ -205,6 +236,13 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private boolean hasAndroidTvRemote(DiscoveredDevice device) {
+        for (String type : device.serviceTypes) {
+            if (type != null && type.toLowerCase(java.util.Locale.US).contains("androidtvremote")) return true;
+        }
+        return false;
+    }
 
     private void inspectDevice(final DiscoveredDevice device, final LinearLayout card) {
         final TextView reportView = new TextView(this);
