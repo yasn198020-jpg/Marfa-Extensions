@@ -14,12 +14,10 @@ if (-not $GradleExe) {
     if ($command) { $GradleExe = $command.Source }
 }
 
-# DevBridge may start this script in a process that does not inherit
-# GRADLE_HOME from the project launcher. Search the standard Gradle wrapper cache.
+# Search the standard Gradle wrapper cache when DevBridge did not pass GRADLE_HOME.
 if (-not $GradleExe) {
     $wrapperRoot = Join-Path $env:USERPROFILE ".gradle\wrapper\dists"
     $cachedGradles = @()
-
     if (Test-Path $wrapperRoot) {
         foreach ($distribution in (Get-ChildItem -LiteralPath $wrapperRoot -Directory -ErrorAction SilentlyContinue)) {
             if ($distribution.Name -match '^gradle-(?<version>\d+(?:\.\d+)+)-bin$') {
@@ -29,40 +27,32 @@ if (-not $GradleExe) {
                         $candidateHome = Join-Path $cacheEntry.FullName ("gradle-" + $version.ToString())
                         $candidateExe = Join-Path $candidateHome "bin\gradle.bat"
                         if (Test-Path $candidateExe) {
-                            $cachedGradles += [pscustomobject]@{
-                                Version = $version
-                                Executable = $candidateExe
-                            }
+                            $cachedGradles += [pscustomobject]@{ Version = $version; Executable = $candidateExe }
                         }
                     }
                 }
             }
         }
     }
-
     if ($cachedGradles.Count -gt 0) {
         $GradleExe = ($cachedGradles | Sort-Object Version -Descending | Select-Object -First 1).Executable
     }
 }
-
 if (-not $GradleExe) {
     throw "Gradle 9.6+ was not found. Set GRADLE_HOME, add Gradle to PATH, or install it in the standard Gradle wrapper cache."
 }
 
-# Resolve Java independently because the DevBridge process may have a different PATH.
+# Resolve Java independently because DevBridge may start with a reduced PATH.
 $java = Get-Command java -ErrorAction SilentlyContinue
 if (-not $java -and $env:JAVA_HOME) {
     $javaCandidate = Join-Path $env:JAVA_HOME "bin\java.exe"
-    if (Test-Path $javaCandidate) {
-        $java = [pscustomobject]@{ Source = $javaCandidate }
-    }
+    if (Test-Path $javaCandidate) { $java = [pscustomobject]@{ Source = $javaCandidate } }
 }
 if (-not $java) {
     $adoptiumRoot = Join-Path $env:ProgramFiles "Eclipse Adoptium"
     if (Test-Path $adoptiumRoot) {
         $jdkCandidates = Get-ChildItem -LiteralPath $adoptiumRoot -Directory -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^jdk-17' } |
-            Sort-Object Name -Descending
+            Where-Object { $_.Name -match '^jdk-17' } | Sort-Object Name -Descending
         foreach ($jdk in $jdkCandidates) {
             $javaCandidate = Join-Path $jdk.FullName "bin\java.exe"
             if (Test-Path $javaCandidate) {
@@ -76,14 +66,35 @@ if (-not $java) {
 }
 if (-not $java) { throw "Java 17 is required. Set JAVA_HOME and PATH." }
 
-$javaVersionText = (& $java.Source -version 2>&1 | Out-String)
+# Java writes its version and JAVA_TOOL_OPTIONS notice to stderr.
+# In Windows PowerShell 5.1, ErrorActionPreference=Stop turns that stream into
+# a terminating NativeCommandError even when the native process succeeds.
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = "Continue"
+    $javaVersionText = (& $java.Source -version 2>&1 | Out-String)
+    $javaVersionExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+}
+if ($javaVersionExitCode -ne 0) { throw "Java version check failed with exit code $javaVersionExitCode. $javaVersionText" }
 if ($javaVersionText -notmatch 'version\s+"(?<major>\d+)') {
     throw "Could not determine Java version: $javaVersionText"
 }
 $JavaMajor = [int]$Matches.major
 if ($JavaMajor -lt 17) { throw "Java 17 or newer is required. Found Java $JavaMajor." }
 
-$gradleVersionText = (& $GradleExe --version 2>&1 | Out-String)
+$previousErrorActionPreference = $ErrorActionPreference
+try {
+    $ErrorActionPreference = "Continue"
+    $gradleVersionText = (& $GradleExe --version 2>&1 | Out-String)
+    $gradleVersionExitCode = $LASTEXITCODE
+}
+finally {
+    $ErrorActionPreference = $previousErrorActionPreference
+}
+if ($gradleVersionExitCode -ne 0) { throw "Gradle version check failed with exit code $gradleVersionExitCode. $gradleVersionText" }
 if ($gradleVersionText -notmatch 'Gradle\s+(?<version>\d+\.\d+(?:\.\d+)?)') {
     throw "Could not determine Gradle version: $gradleVersionText"
 }
@@ -99,8 +110,16 @@ Write-Host "Java:    $($java.Source)"
 Push-Location $ProjectDir
 try {
     Write-Host "Using Gradle $GradleVersion and Java $JavaMajor"
-    & $GradleExe --no-daemon testDebugUnitTest assembleDebug
-    if ($LASTEXITCODE -ne 0) { throw "TV Control build failed with exit code $LASTEXITCODE." }
+    $previousErrorActionPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        & $GradleExe --no-daemon testDebugUnitTest assembleDebug
+        $buildExitCode = $LASTEXITCODE
+    }
+    finally {
+        $ErrorActionPreference = $previousErrorActionPreference
+    }
+    if ($buildExitCode -ne 0) { throw "TV Control build failed with exit code $buildExitCode." }
 
     $apk = Join-Path $ProjectDir "app\build\outputs\apk\debug\app-debug.apk"
     if (-not (Test-Path $apk)) { throw "Gradle succeeded but APK was not found: $apk" }
