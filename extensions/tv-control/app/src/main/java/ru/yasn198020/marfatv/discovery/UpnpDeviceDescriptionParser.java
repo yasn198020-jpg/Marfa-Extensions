@@ -4,7 +4,6 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
-import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -24,8 +23,10 @@ public final class UpnpDeviceDescriptionParser {
         f.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         f.setFeature("http://xml.org/sax/features/external-general-entities", false);
         f.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-        try { f.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, ""); } catch (Exception ignored) { }
-        try { f.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, ""); } catch (Exception ignored) { }
+        // Use property names as strings: Android's XMLConstants may not expose
+        // ACCESS_EXTERNAL_* even though newer desktop JDKs do.
+        try { f.setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", ""); } catch (Exception ignored) { }
+        try { f.setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", ""); } catch (Exception ignored) { }
         javax.xml.parsers.DocumentBuilder builder = f.newDocumentBuilder();
         builder.setEntityResolver((publicId, systemId) -> new InputSource(new java.io.StringReader("")));
         Document doc = builder.parse(new java.io.ByteArrayInputStream(bytes));
