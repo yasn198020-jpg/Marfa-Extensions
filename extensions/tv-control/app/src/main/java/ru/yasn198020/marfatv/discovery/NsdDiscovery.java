@@ -10,11 +10,14 @@ import java.util.List;
 import java.util.Queue;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Map;
+import java.util.LinkedHashMap;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class NsdDiscovery {
     public interface Listener {
-        void onService(String name, String type, InetAddress address, int port);
+        void onService(String name, String type, InetAddress address, int port, Map<String,String> attributes);
         void onError(String message);
     }
     private final NsdManager manager;
@@ -76,8 +79,10 @@ public final class NsdDiscovery {
                     synchronized (NsdDiscovery.this) {
                         resolving = false;
                         if (!stopped.get() && callback != null) {
+                            Map<String,String> attributes=new LinkedHashMap<>();
+                            for(Map.Entry<String,byte[]> entry:info.getAttributes().entrySet()) attributes.put(entry.getKey(),new String(entry.getValue(),StandardCharsets.UTF_8));
                             callback.onService(info.getServiceName(),info.getServiceType(),
-                                    info.getHost(),info.getPort());
+                                    info.getHost(),info.getPort(),attributes);
                         }
                         resolveNext();
                     }

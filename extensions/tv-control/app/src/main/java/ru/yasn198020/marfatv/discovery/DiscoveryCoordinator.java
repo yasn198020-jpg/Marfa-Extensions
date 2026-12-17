@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashMap;
 
 public final class DiscoveryCoordinator {
     private final Map<String,DiscoveredDevice> devices=new LinkedHashMap<>();
@@ -24,19 +25,20 @@ public final class DiscoveryCoordinator {
         if(description!=null)for(UpnpService service:description.services)if(service.serviceType!=null)types.add(service.serviceType);
         merge(new DiscoveredDevice(key,name,manufacturer,model,ip,port(response.getLocation()),udn,classification,sources,types,System.currentTimeMillis(),response.getLocation()));
     }
-    public synchronized void addNsd(String serviceName,String serviceType,InetAddress address,int port){
+    public synchronized void addNsd(String serviceName,String serviceType,InetAddress address,int port){ addNsd(serviceName,serviceType,address,port,Collections.<String,String>emptyMap()); }
+    public synchronized void addNsd(String serviceName,String serviceType,InetAddress address,int port,Map<String,String> attributes){
         String ip=address==null?null:address.getHostAddress();String key="nsd:"+safe(serviceType).toLowerCase(Locale.US)+":"+safe(serviceName).toLowerCase(Locale.US)+":"+safe(ip)+":"+port;
         Set<String> sources=new LinkedHashSet<>();sources.add("mDNS/DNS-SD");Set<String> types=new LinkedHashSet<>();types.add(serviceType);
         String t=safe(serviceType).toLowerCase(Locale.US);String classification=t.contains("airplay")?"Служба AirPlay обнаружена":t.contains("googlecast")?"Google Cast обнаружен":t.contains("roku")?"Служба Roku обнаружена":t.contains("androidtv")?"Android TV Remote обнаружен":"Сетевое устройство — ТВ-кандидат";
-        merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,classification,sources,types,System.currentTimeMillis(),null));
+        merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,classification,sources,types,System.currentTimeMillis(),null,attributes));
     }
     private void merge(DiscoveredDevice incoming){
         String targetKey=incoming.key;DiscoveredDevice old=devices.get(targetKey);
         if(old==null&&incoming.ipAddress!=null){for(Map.Entry<String,DiscoveredDevice> e:devices.entrySet())if(incoming.ipAddress.equals(e.getValue().ipAddress)){targetKey=e.getKey();old=e.getValue();break;}}
         if(old==null){devices.put(targetKey,incoming);return;}
-        Set<String> sources=new LinkedHashSet<>(old.sources);sources.addAll(incoming.sources);Set<String> types=new LinkedHashSet<>(old.serviceTypes);types.addAll(incoming.serviceTypes);
+        Set<String> sources=new LinkedHashSet<>(old.sources);sources.addAll(incoming.sources);Set<String> types=new LinkedHashSet<>(old.serviceTypes);types.addAll(incoming.serviceTypes);Map<String,String> attrs=new LinkedHashMap<>(old.attributes);attrs.putAll(incoming.attributes);
         String name=preferHumanName(old.name,incoming.name);
-        devices.put(targetKey,new DiscoveredDevice(targetKey,name,first(old.manufacturer,incoming.manufacturer),first(old.model,incoming.model),first(old.ipAddress,incoming.ipAddress),old.port!=0?old.port:incoming.port,first(old.udn,incoming.udn),preferConfirmed(old.classification,incoming.classification),sources,types,Math.max(old.lastSeen,incoming.lastSeen),first(old.descriptionUrl,incoming.descriptionUrl)));
+        devices.put(targetKey,new DiscoveredDevice(targetKey,name,first(old.manufacturer,incoming.manufacturer),first(old.model,incoming.model),first(old.ipAddress,incoming.ipAddress),old.port!=0?old.port:incoming.port,first(old.udn,incoming.udn),preferConfirmed(old.classification,incoming.classification),sources,types,Math.max(old.lastSeen,incoming.lastSeen),first(old.descriptionUrl,incoming.descriptionUrl),attrs));
     }
     private static String preferHumanName(String a,String b){if(a==null)return b;if(b==null)return a;String x=a.toLowerCase(Locale.US),y=b.toLowerCase(Locale.US);if(x.startsWith("beyondtv")&&!y.startsWith("beyondtv"))return b;return a;}
     private static String preferConfirmed(String a,String b){if(a==null)return b;if(b==null)return a;if(b.contains("подтверждён"))return b;return a;}

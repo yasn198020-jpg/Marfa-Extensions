@@ -97,12 +97,12 @@ public class MainActivity extends Activity {
         nsd = new NsdDiscovery(this);
         nsd.start(new NsdDiscovery.Listener() {
             @Override public void onService(String name, String type,
-                    java.net.InetAddress address, int port) {
+                    java.net.InetAddress address, int port, java.util.Map<String,String> attributes) {
                 if (!scanActive) return;
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (!scanActive) return;
-                        coordinator.addNsd(name, type, address, port);
+                        coordinator.addNsd(name, type, address, port, attributes);
                         renderResults();
                     }
                 });
@@ -174,6 +174,7 @@ public class MainActivity extends Activity {
             info.append("\nИсточник: ").append(join(device.sources));
             info.append("\nТип: ").append(device.classification);
             if (!device.serviceTypes.isEmpty()) info.append("\nСлужбы: ").append(join(device.serviceTypes));
+            if (!device.attributes.isEmpty()) info.append("\nДанные служб: ").append(device.attributes.toString());
             details.setText(info.toString());
             details.setTextSize(14);
             details.setTextColor(0xff536273);
