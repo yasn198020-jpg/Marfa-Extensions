@@ -17,7 +17,11 @@ public final class UpnpDeviceDescriptionParser {
     public static DeviceDescription parse(InputStream input) throws Exception {
         if(input==null) throw new IllegalArgumentException("input");
         byte[] bytes=readBounded(input); DocumentBuilderFactory f=DocumentBuilderFactory.newInstance();
-        f.setNamespaceAware(true); f.setXIncludeAware(false); f.setExpandEntityReferences(false);
+        f.setNamespaceAware(true);
+        // Android's built-in DocumentBuilderFactory does not implement XInclude;
+        // setXIncludeAware(false) throws UnsupportedOperationException on-device.
+        // XInclude is disabled by default, so deliberately do not call it.
+        f.setExpandEntityReferences(false);
         f.setFeature("http://apache.org/xml/features/disallow-doctype-decl",true);
         f.setFeature("http://xml.org/sax/features/external-general-entities",false);
         f.setFeature("http://xml.org/sax/features/external-parameter-entities",false);
