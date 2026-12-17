@@ -86,9 +86,13 @@ public final class AndroidTvRemotePairing implements Closeable {
         AndroidTvRemoteProto.writeFrame(socket.getOutputStream(), request.toByteArray());
 
         for (int i = 0; i < 4; i++) {
-            AndroidTvRemoteProto.Message reply = AndroidTvRemoteProto.parse(
-                    AndroidTvRemoteProto.readFrame(socket.getInputStream()));
-            checkStatus(reply);
+            String stage = "ожидание ответа телевизора #" + (i + 1);
+            try {
+                byte[] frame = AndroidTvRemoteProto.readFrame(socket.getInputStream());
+                stage = "разбор ответа телевизора #" + (i + 1);
+                AndroidTvRemoteProto.Message reply = AndroidTvRemoteProto.parse(frame);
+                stage = "проверка статуса телевизора";
+                checkStatus(reply);
             if (reply.has(FIELD_PAIRING_REQUEST_ACK)) {
                 AndroidTvRemoteProto.Writer encoding = new AndroidTvRemoteProto.Writer()
                         .varint(1, 3).varint(2, 6);
@@ -105,8 +109,11 @@ public final class AndroidTvRemotePairing implements Closeable {
                         outer().message(30, config).toByteArray());
             } else if (reply.has(FIELD_CONFIGURATION_ACK)) {
                 return;
-            } else {
-                throw new IOException("Неожиданный ответ телевизора на запрос сопряжения");
+                } else {
+                    throw new IOException("Неожиданный ответ телевизора на запрос сопряжения");
+                }
+            } catch (Exception ex) {
+                throw diagnostic(stage, ex);
             }
         }
         throw new IOException("Телевизор не завершил подготовку сопряжения");
@@ -137,9 +144,14 @@ public final class AndroidTvRemotePairing implements Closeable {
         AndroidTvRemoteProto.Writer secret = new AndroidTvRemoteProto.Writer().bytes(1, proof);
         AndroidTvRemoteProto.writeFrame(socket.getOutputStream(),
                 outer().message(40, secret).toByteArray());
-        AndroidTvRemoteProto.Message reply = AndroidTvRemoteProto.parse(
-                AndroidTvRemoteProto.readFrame(socket.getInputStream()));
-        checkStatus(reply);
+        AndroidTvRemoteProto.Message reply;
+        try {
+            byte[] frame = AndroidTvRemoteProto.readFrame(socket.getInputStream());
+            reply = AndroidTvRemoteProto.parse(frame);
+            checkStatus(reply);
+        } catch (Exception ex) {
+            throw diagnostic("ожидание подтверждения secret_ack", ex);
+        }
         if (!reply.has(FIELD_SECRET_ACK)) throw new IOException("Телевизор не подтвердил сопряжение");
         close();
     }
@@ -148,8 +160,14 @@ public final class AndroidTvRemotePairing implements Closeable {
         return new AndroidTvRemoteProto.Writer().varint(1, PROTOCOL_VERSION).varint(FIELD_STATUS, STATUS_OK);
     }
 
+    private IOException diagnostic(String stage, Exception cause) {
+        return new IOException("Android TV Remote: " + stage + "\nУстройство: " + host + ":" + PAIRING_PORT
+                + "\nПричина: " + (cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()), cause);
+    }
+
     private void checkStatus(AndroidTvRemoteProto.Message message) throws IOException {
-        long status = message.number(FIELD_STATUS, STATUS_OK);
+        if (!message.has(FIELD_STATUS)) throw new IOException("В ответе телевизора отсутствует обязательное поле status");
+        long status = message.number(FIELD_STATUS, -1);
         if (status != STATUS_OK) {
             if (status == 401) throw new IOException("Телевизор отклонил параметры сопряжения");
             if (status == 402) throw new IOException("Телевизор отклонил код сопряжения");
