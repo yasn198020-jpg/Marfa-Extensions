@@ -1,7 +1,5 @@
 package ru.yasn198020.marfatv.discovery;
 import org.xml.sax.InputSource;
-import org.xml.sax.SAXNotRecognizedException;
-import org.xml.sax.SAXNotSupportedException;
 import java.io.IOException;
 import java.io.StringReader;
 import javax.xml.parsers.DocumentBuilder;
@@ -30,8 +28,6 @@ final class UpnpXml {
  private static void optionalFeature(DocumentBuilderFactory f,String n,boolean v) {
   try { f.setFeature(n,v); }
   catch(ParserConfigurationException ignored) {}
-  catch(SAXNotRecognizedException ignored) {}
-  catch(SAXNotSupportedException ignored) {}
  }
  private static void optionalAttribute(DocumentBuilderFactory f,String n,String v) {
   try { f.setAttribute(n,v); }
