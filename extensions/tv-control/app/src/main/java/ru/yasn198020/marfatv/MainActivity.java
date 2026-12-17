@@ -197,6 +197,7 @@ public class MainActivity extends Activity {
             choose.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View view) {
                     new SelectedTvStore(MainActivity.this).save(device);
+                    refreshRemotePanel();
                     Toast.makeText(MainActivity.this, "Телевизор сохранён", Toast.LENGTH_SHORT).show();
                     showSavedSelection();
                 }
