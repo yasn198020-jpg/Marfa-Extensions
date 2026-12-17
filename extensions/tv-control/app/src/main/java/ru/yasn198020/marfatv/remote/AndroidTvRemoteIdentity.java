@@ -62,11 +62,11 @@ final class AndroidTvRemoteIdentity {
         KeyPair pair = generator.generateKeyPair();
 
         long now = System.currentTimeMillis();
-        X500Name name = new X500Name("CN=Marfa TV Remote");
+        X500Name name = new X500Name("CN=atvremote");
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
-                name, BigInteger.valueOf(now), new Date(now - 86400000L),
-                new Date(now + 20L * 365L * 86400000L), name, pair.getPublic());
-        builder.addExtension(Extension.basicConstraints, false, new BasicConstraints(0));
+                name, BigInteger.valueOf(1000L), new Date(now),
+                new Date(now + 10L * 365L * 86400000L), name, pair.getPublic());
+        builder.addExtension(Extension.basicConstraints, false, new BasicConstraints(true, 0));
         builder.addExtension(Extension.subjectAlternativeName, false,
                 new GeneralNames(new GeneralName(GeneralName.dNSName, "atvremote")));
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate());
