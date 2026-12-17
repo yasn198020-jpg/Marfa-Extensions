@@ -66,7 +66,7 @@ final class AndroidTvRemoteIdentity {
         JcaX509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(
                 name, BigInteger.valueOf(1000L), new Date(now),
                 new Date(now + 10L * 365L * 86400000L), name, pair.getPublic());
-        builder.addExtension(Extension.basicConstraints, false, new BasicConstraints(true, 0));
+        builder.addExtension(Extension.basicConstraints, false, new BasicConstraints(0));
         builder.addExtension(Extension.subjectAlternativeName, false,
                 new GeneralNames(new GeneralName(GeneralName.dNSName, "atvremote")));
         ContentSigner signer = new JcaContentSignerBuilder("SHA256withRSA").build(pair.getPrivate());
