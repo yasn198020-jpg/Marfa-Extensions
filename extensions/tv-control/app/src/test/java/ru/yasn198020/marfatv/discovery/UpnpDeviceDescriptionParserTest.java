@@ -12,6 +12,15 @@ public class UpnpDeviceDescriptionParserTest {
         assertEquals("Living Room TV",d.friendlyName); assertEquals("TCL",d.manufacturer);
         assertEquals("TV Model",d.modelName); assertEquals("uuid:abc",d.udn);
     }
+
+    @Test public void extractsAdvertisedServices() throws Exception {
+        String xml="<root><device><friendlyName>TV</friendlyName><serviceList><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><serviceId>urn:upnp-org:serviceId:RenderingControl</serviceId><SCPDURL>/render.xml</SCPDURL><controlURL>/control</controlURL></service></serviceList></device></root>";
+        DeviceDescription d=UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+        assertEquals(1,d.services.size());
+        assertEquals("urn:schemas-upnp-org:service:RenderingControl:1",d.services.get(0).serviceType);
+        assertEquals("/render.xml",d.services.get(0).scpdUrl);
+        assertEquals("/control",d.services.get(0).controlUrl);
+    }
     @Test public void optionalFieldsMayBeAbsent() throws Exception {
         DeviceDescription d=UpnpDeviceDescriptionParser.parse(new ByteArrayInputStream("<root><device/></root>".getBytes(StandardCharsets.UTF_8)));
         assertNull(d.manufacturer); assertNull(d.modelName);
