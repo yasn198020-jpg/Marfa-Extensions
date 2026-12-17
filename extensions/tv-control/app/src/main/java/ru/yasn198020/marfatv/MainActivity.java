@@ -234,7 +234,13 @@ public class MainActivity extends Activity {
                 card.addView(remoteCheck);
 
                 Button pairRemote = new Button(this);
-                pairRemote.setText("Сопрячь Android TV Remote");
+                final String pairedHost = device.ipAddress == null ? "" : device.ipAddress;
+                boolean alreadyPaired = !pairedHost.isEmpty()
+                        && getSharedPreferences("android_tv_remote", MODE_PRIVATE)
+                        .getBoolean("paired_" + pairedHost, false);
+                pairRemote.setText(alreadyPaired
+                        ? "Android TV Remote уже сопряжён" : "Сопрячь Android TV Remote");
+                pairRemote.setEnabled(!alreadyPaired);
                 pairRemote.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View view) {
                         pairRemote.setEnabled(false);
@@ -302,6 +308,8 @@ public class MainActivity extends Activity {
                                                             dialog.dismiss();
                                                             button.setText("Android TV Remote сопряжён");
                                                             button.setEnabled(false);
+                                                            getSharedPreferences("android_tv_remote", MODE_PRIVATE)
+                                                                    .edit().putBoolean("paired_" + device.ipAddress, true).apply();
                                                             Toast.makeText(MainActivity.this,
                                                                     "Телевизор успешно сопряжён", Toast.LENGTH_LONG).show();
                                                         }
