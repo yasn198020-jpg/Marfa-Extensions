@@ -8,5 +8,5 @@ public final class UpnpInspector {
   return new Report(d,results);
  }
  static void validate(URL u,String ip)throws Exception {if(!"http".equalsIgnoreCase(u.getProtocol()))throw new SecurityException("Разрешён только HTTP");if(ip==null||!InetAddress.getByName(u.getHost()).getHostAddress().equals(ip))throw new SecurityException("Адрес службы не совпадает с выбранным телевизором");}
- static HttpURLConnection open(URL u)throws Exception {HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setInstanceFollowRedirects(false);c.setRequestProperty("Connection","close");return c;}
+ static HttpURLConnection open(URL u)throws Exception {HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setConnectTimeout(1800);c.setReadTimeout(1800);c.setInstanceFollowRedirects(false);c.setRequestProperty("Connection","close");int status=c.getResponseCode();if(status<200||status>=300){c.disconnect();throw new IOException("HTTP "+status+" при чтении UPnP-описания");}return c;}
 }
