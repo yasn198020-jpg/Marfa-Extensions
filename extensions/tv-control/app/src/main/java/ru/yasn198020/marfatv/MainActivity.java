@@ -1,6 +1,7 @@
 package ru.yasn198020.marfatv;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
@@ -15,11 +16,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.text.InputType;
+import android.text.InputFilter;
 import ru.yasn198020.marfatv.discovery.DeviceDescription;
 import ru.yasn198020.marfatv.discovery.DiscoveredDevice;
 import ru.yasn198020.marfatv.discovery.DiscoveryCoordinator;
@@ -30,6 +34,7 @@ import ru.yasn198020.marfatv.discovery.UpnpControlClient;
 import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
+import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
 import java.util.List;
 
 /** Foreground-only, manually started TV discovery screen. */
@@ -227,6 +232,17 @@ public class MainActivity extends Activity {
                     }
                 });
                 card.addView(remoteCheck);
+
+                Button pairRemote = new Button(this);
+                pairRemote.setText("Сопрячь Android TV Remote");
+                pairRemote.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View view) {
+                        pairRemote.setEnabled(false);
+                        pairRemote.setText("Подключение для сопряжения…");
+                        startAndroidTvPairing(device, pairRemote);
+                    }
+                });
+                card.addView(pairRemote);
             }
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -236,6 +252,94 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private void startAndroidTvPairing(final DiscoveredDevice device, final Button button) {
+        new Thread(new Runnable() {
+            @Override public void run() {
+                AndroidTvRemotePairing session = null;
+                try {
+                    session = AndroidTvRemotePairing.begin(MainActivity.this, device.ipAddress);
+                    final AndroidTvRemotePairing activeSession = session;
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            button.setEnabled(true);
+                            button.setText("Ожидание кода на телевизоре…");
+                            final EditText codeInput = new EditText(MainActivity.this);
+                            codeInput.setSingleLine(true);
+                            codeInput.setInputType(InputType.TYPE_CLASS_TEXT
+                                    | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+                            codeInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+                            codeInput.setHint("Например, A1B2C3");
+                            AlertDialog dialog = new AlertDialog.Builder(MainActivity.this)
+                                    .setTitle("Сопряжение с телевизором")
+                                    .setMessage("На экране телевизора должен появиться шестизначный код. Введите его здесь.")
+                                    .setView(codeInput)
+                                    .setNegativeButton("Отмена", (d, which) -> activeSession.close())
+                                    .setPositiveButton("Подтвердить", null)
+                                    .create();
+                            dialog.setOnCancelListener(d -> activeSession.close());
+                            dialog.setOnDismissListener(d -> {
+                                if (!dialog.isShowing()) {
+                                    // The session is closed by the cancel path or after successful pairing.
+                                }
+                            });
+                            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                    .setOnClickListener(v -> {
+                                        final String code = codeInput.getText().toString().trim();
+                                        if (!code.matches("[0-9a-fA-F]{6}")) {
+                                            codeInput.setError("Нужно ровно 6 символов 0–9 или A–F");
+                                            return;
+                                        }
+                                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+                                        button.setText("Проверка кода…");
+                                        new Thread(new Runnable() {
+                                            @Override public void run() {
+                                                try {
+                                                    activeSession.finish(code);
+                                                    runOnUiThread(new Runnable() {
+                                                        @Override public void run() {
+                                                            dialog.dismiss();
+                                                            button.setText("Android TV Remote сопряжён");
+                                                            button.setEnabled(false);
+                                                            Toast.makeText(MainActivity.this,
+                                                                    "Телевизор успешно сопряжён", Toast.LENGTH_LONG).show();
+                                                        }
+                                                    });
+                                                } catch (final Exception e) {
+                                                    activeSession.close();
+                                                    runOnUiThread(new Runnable() {
+                                                        @Override public void run() {
+                                                            dialog.dismiss();
+                                                            button.setEnabled(true);
+                                                            button.setText("Повторить сопряжение");
+                                                            Toast.makeText(MainActivity.this,
+                                                                    "Не удалось выполнить сопряжение: " + e.getMessage(),
+                                                                    Toast.LENGTH_LONG).show();
+                                                        }
+                                                    });
+                                                }
+                                            }
+                                        }, "Marfa-AndroidTVRemote-FinishPairing").start();
+                                    }));
+                            dialog.show();
+                        }
+                    });
+                } catch (final Exception e) {
+                    if (session != null) session.close();
+                    runOnUiThread(new Runnable() {
+                        @Override public void run() {
+                            button.setEnabled(true);
+                            button.setText("Повторить сопряжение");
+                            Toast.makeText(MainActivity.this,
+                                    "Не удалось начать TLS-сопряжение: " + e.getMessage(),
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    });
+                }
+            }
+        }, "Marfa-AndroidTVRemote-Pairing").start();
+    }
 
     private boolean hasAndroidTvRemote(DiscoveredDevice device) {
         for (String type : device.serviceTypes) {
