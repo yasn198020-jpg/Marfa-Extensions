@@ -1,0 +1,186 @@
+package ru.yasn198020.marfatv.remote;
+
+import android.content.Context;
+
+import java.io.Closeable;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
+
+import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.X509TrustManager;
+
+/** Authenticated Android TV Remote v2 command channel (TCP/TLS port 6466). */
+public final class AndroidTvRemoteControl implements Closeable {
+    public interface Listener {
+        void onReady();
+        void onDisconnected(String reason);
+    }
+
+    public static final int KEY_HOME = 3;
+    public static final int KEY_BACK = 4;
+    public static final int KEY_0 = 7;
+    public static final int KEY_1 = 8;
+    public static final int KEY_2 = 9;
+    public static final int KEY_3 = 10;
+    public static final int KEY_4 = 11;
+    public static final int KEY_5 = 12;
+    public static final int KEY_6 = 13;
+    public static final int KEY_7 = 14;
+    public static final int KEY_8 = 15;
+    public static final int KEY_9 = 16;
+    public static final int KEY_UP = 19;
+    public static final int KEY_DOWN = 20;
+    public static final int KEY_LEFT = 21;
+    public static final int KEY_RIGHT = 22;
+    public static final int KEY_OK = 23;
+    public static final int KEY_VOLUME_UP = 24;
+    public static final int KEY_VOLUME_DOWN = 25;
+    public static final int KEY_POWER = 26;
+    public static final int KEY_MENU = 82;
+    public static final int KEY_MEDIA_STOP = 86;
+    public static final int KEY_MEDIA_NEXT = 87;
+    public static final int KEY_MEDIA_PREVIOUS = 88;
+    public static final int KEY_MEDIA_REWIND = 89;
+    public static final int KEY_MEDIA_FAST_FORWARD = 90;
+    public static final int KEY_MEDIA_PLAY = 126;
+    public static final int KEY_MEDIA_PAUSE = 127;
+    public static final int KEY_MUTE = 164;
+    public static final int KEY_INFO = 165;
+    public static final int KEY_CHANNEL_UP = 166;
+    public static final int KEY_CHANNEL_DOWN = 167;
+    public static final int KEY_GUIDE = 172;
+    public static final int KEY_SETTINGS = 176;
+    public static final int KEY_TV_INPUT = 178;
+    public static final int KEY_ALL_APPS = 284;
+
+    private static final int PORT = 6466;
+    private static final int FEATURES = 1 | 2 | 32 | 64 | 512;
+    private static final int FIELD_CONFIGURE = 1;
+    private static final int FIELD_SET_ACTIVE = 2;
+    private static final int FIELD_PING_REQUEST = 8;
+    private static final int FIELD_PING_RESPONSE = 9;
+    private static final int FIELD_KEY_INJECT = 10;
+    private static final int FIELD_START = 40;
+
+    private final String host;
+    private final AndroidTvRemoteIdentity identity;
+    private final Listener listener;
+    private volatile boolean connected;
+    private volatile boolean closed;
+    private SSLSocket socket;
+    private final Object writeLock = new Object();
+
+    public AndroidTvRemoteControl(Context context, String host, Listener listener) throws Exception {
+        if (host == null || host.trim().isEmpty()) throw new IOException("Не указан IP телевизора");
+        this.host = host;
+        this.listener = listener;
+        this.identity = AndroidTvRemoteIdentity.loadOrCreate(context);
+    }
+
+    /** Completes the TV-driven Remote v2 handshake and starts the ping reader. */
+    public void connect() throws Exception {
+        KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
+        kmf.init(identity.keyStore, AndroidTvRemoteIdentity.password());
+        X509TrustManager trust = new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType) { }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType) { }
+            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        };
+        SSLContext ssl = SSLContext.getInstance("TLS");
+        ssl.init(kmf.getKeyManagers(), new X509TrustManager[]{trust}, new SecureRandom());
+        socket = (SSLSocket) ssl.getSocketFactory().createSocket();
+        socket.connect(new InetSocketAddress(host, PORT), 6000);
+        socket.setSoTimeout(8000);
+        socket.setEnabledProtocols(new String[]{"TLSv1.2"});
+        socket.startHandshake();
+
+        boolean ready = false;
+        int messages = 0;
+        while (!ready && messages++ < 8) {
+            AndroidTvRemoteProto.Message message =
+                    AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
+            if (message.has(FIELD_CONFIGURE)) {
+                AndroidTvRemoteProto.Writer deviceInfo = new AndroidTvRemoteProto.Writer()
+                        .varint(3, 1).string(4, "1").string(5, "atvremote").string(6, "1.0.0");
+                AndroidTvRemoteProto.Writer configure = new AndroidTvRemoteProto.Writer()
+                        .varint(1, FEATURES).message(2, deviceInfo);
+                write(new AndroidTvRemoteProto.Writer().message(FIELD_CONFIGURE, configure).toByteArray());
+            } else if (message.has(FIELD_SET_ACTIVE)) {
+                AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, FEATURES);
+                write(new AndroidTvRemoteProto.Writer().message(FIELD_SET_ACTIVE, active).toByteArray());
+            } else if (message.has(FIELD_PING_REQUEST)) {
+                write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
+            } else if (message.has(FIELD_START)) {
+                ready = true;
+            } else {
+                throw new IOException("Неожиданное сообщение при запуске пульта Android TV Remote");
+            }
+        }
+        if (!ready) throw new IOException("Телевизор не завершил запуск канала управления");
+        socket.setSoTimeout(0);
+        connected = true;
+        if (listener != null) listener.onReady();
+        Thread reader = new Thread(new Runnable() {
+            @Override public void run() { readLoop(); }
+        }, "Marfa-AndroidTVRemote-Reader");
+        reader.setDaemon(true);
+        reader.start();
+    }
+
+    public boolean isConnected() { return connected && socket != null && !socket.isClosed(); }
+
+    public void sendKey(int keyCode) throws IOException {
+        if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
+        AndroidTvRemoteProto.Writer key = new AndroidTvRemoteProto.Writer()
+                .varint(1, keyCode).varint(2, 3);
+        write(new AndroidTvRemoteProto.Writer().message(FIELD_KEY_INJECT, key).toByteArray());
+    }
+
+    private byte[] pingResponse(long value) {
+        AndroidTvRemoteProto.Writer response = new AndroidTvRemoteProto.Writer().varint(1, value);
+        return new AndroidTvRemoteProto.Writer().message(FIELD_PING_RESPONSE, response).toByteArray();
+    }
+
+    private void write(byte[] payload) throws IOException {
+        synchronized (writeLock) {
+            if (socket == null || socket.isClosed()) throw new IOException("Соединение с телевизором закрыто");
+            AndroidTvRemoteProto.writeFrame(socket.getOutputStream(), payload);
+        }
+    }
+
+    private void readLoop() {
+        String reason = "Соединение с телевизором закрыто";
+        try {
+            while (!closed && socket != null && !socket.isClosed()) {
+                AndroidTvRemoteProto.Message message =
+                        AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
+                if (message.has(FIELD_PING_REQUEST)) {
+                    write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
+                }
+            }
+        } catch (Exception e) {
+            if (e.getMessage() != null) reason = e.getMessage();
+        } finally {
+            boolean wasConnected = connected;
+            connected = false;
+            if (wasConnected && !closed && listener != null) listener.onDisconnected(reason);
+            closeSocket();
+        }
+    }
+
+    private void closeSocket() {
+        SSLSocket current = socket;
+        socket = null;
+        if (current != null) try { current.close(); } catch (IOException ignored) { }
+    }
+
+    @Override public void close() {
+        closed = true;
+        connected = false;
+        closeSocket();
+    }
+}
