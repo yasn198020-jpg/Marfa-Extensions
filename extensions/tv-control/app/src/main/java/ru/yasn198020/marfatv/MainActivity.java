@@ -247,7 +247,9 @@ public class MainActivity extends Activity {
                 Button pairRemote = new Button(this);
                 final String pairedHost = device.ipAddress == null ? "" : device.ipAddress;
                 boolean alreadyPaired = !pairedHost.isEmpty()
-                        && getSharedPreferences("android_tv_remote", MODE_PRIVATE)                        .getBoolean("paired_" + pairedHost, false);                pairRemote.setText(alreadyPaired
+                        && getSharedPreferences("android_tv_remote", MODE_PRIVATE)
+                        .getBoolean("paired_" + pairedHost, false);
+                pairRemote.setText(alreadyPaired
                         ? "Android TV Remote уже сопряжён" : "Сопрячь Android TV Remote");
                 pairRemote.setEnabled(!alreadyPaired);
                 pairRemote.setOnClickListener(new View.OnClickListener() {
@@ -495,7 +497,9 @@ public class MainActivity extends Activity {
 
         remotePanel = new LinearLayout(this);
         remotePanel.setOrientation(LinearLayout.VERTICAL);
-        remotePanel.setPadding(18, 18, 18, 18);        remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
+        remotePanel.setPadding(18, 18, 18, 18);
+        remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
+
         TextView heading = new TextView(this);
         heading.setText("ПУЛЬТ ТЕЛЕВИЗОРА");
         heading.setTextSize(18);
@@ -744,3 +748,53 @@ public class MainActivity extends Activity {
 
     private boolean isWifiConnected() {
         ConnectivityManager connectivity = (ConnectivityManager)
+                getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (connectivity == null) return false;
+        NetworkInfo active = connectivity.getActiveNetworkInfo();
+        if (active == null || !active.isConnected()
+                || active.getType() != ConnectivityManager.TYPE_WIFI) return false;
+        WifiManager wifi = (WifiManager) getApplicationContext()
+                .getSystemService(Context.WIFI_SERVICE);
+        return wifi != null && wifi.isWifiEnabled();
+    }
+
+    @Override public void onRequestPermissionsResult(int requestCode,
+            String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_LOCAL_NETWORK) {
+            if (grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED) beginUserRequestedScan();
+            else renderState(ScanState.PERMISSION_REQUIRED);
+        }
+    }
+
+    private void renderState(ScanState newState) {
+        state = newState;
+        statusText.setText(ScanPresentation.labelFor(state));
+        scanButton.setText(state == ScanState.SCANNING
+                ? R.string.cancel_search : R.string.find_tv);
+        scanButton.setEnabled(ScanPresentation.isScanButtonEnabled(state));
+        progressBar.setVisibility(ScanPresentation.isProgressVisible(state)
+                ? View.VISIBLE : View.GONE);
+        if (state == ScanState.SCANNING) scanButton.setEnabled(true);
+    }
+
+    @Override protected void onStop() {
+        if (scanActive) finishScan("Поиск остановлен при уходе с экрана");
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        handler.removeCallbacks(scanTimeout);
+        if (scanActive) {
+            scanActive = false;
+            if (ssdp != null) ssdp.cancel();
+            if (nsd != null) nsd.stop();
+        }
+        unregisterNetworkMonitor();
+        releaseMulticastLock();
+        remoteCommandExecutor.shutdownNow();
+        if (remoteControl != null) { remoteControl.close(); remoteControl = null; }
+        super.onDestroy();
+    }
+}
