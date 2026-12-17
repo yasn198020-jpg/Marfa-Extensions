@@ -74,7 +74,8 @@ public final class AndroidTvRemoteControl implements Closeable {
     private static final int FIELD_PING_REQUEST = 8;
     private static final int FIELD_PING_RESPONSE = 9;
     private static final int FIELD_KEY_INJECT = 10;
-    private static final int FIELD_START = 40;
+    private static final int FIELD_POWER_STATE = 40;
+    private static final int FIELD_VOLUME_INFO = 50;
 
     private final String host;
     private final AndroidTvRemoteIdentity identity;
@@ -122,10 +123,12 @@ public final class AndroidTvRemoteControl implements Closeable {
             } else if (message.has(FIELD_SET_ACTIVE)) {
                 AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, FEATURES);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_SET_ACTIVE, active).toByteArray());
+                // The TV's SET_ACTIVE acknowledgement completes the handshake.
+                ready = true;
             } else if (message.has(FIELD_PING_REQUEST)) {
                 write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
-            } else if (message.has(FIELD_START)) {
-                ready = true;
+            } else if (message.has(FIELD_POWER_STATE) || message.has(FIELD_VOLUME_INFO)) {
+                // TV state notifications may arrive during startup; they are not handshake errors.
             } else {
                 throw new IOException("Неожиданное сообщение при запуске пульта Android TV Remote: "
                         + message.describe());
@@ -171,6 +174,8 @@ public final class AndroidTvRemoteControl implements Closeable {
                         AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
                 if (message.has(FIELD_PING_REQUEST)) {
                     write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
+                } else if (message.has(FIELD_POWER_STATE) || message.has(FIELD_VOLUME_INFO)) {
+                    // State notifications are valid TV-to-phone messages. The remote remains active.
                 }
             }
         } catch (Exception e) {
