@@ -120,6 +120,14 @@ final class AndroidTvRemoteProto {
         }
     }
 
+    private static void writeVarint(ByteArrayOutputStream out, long value) {
+        while ((value & ~0x7fL) != 0) {
+            out.write((int) ((value & 0x7f) | 0x80));
+            value >>>= 7;
+        }
+        out.write((int) value);
+    }
+
     private static long readVarint(InputStream in) throws IOException {
         long value = 0;
         for (int shift = 0; shift < 64; shift += 7) {
