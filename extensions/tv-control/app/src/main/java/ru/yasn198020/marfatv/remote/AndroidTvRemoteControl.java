@@ -52,8 +52,18 @@ public final class AndroidTvRemoteControl implements Closeable {
     public static final int KEY_INFO = 165;
     public static final int KEY_CHANNEL_UP = 166;
     public static final int KEY_CHANNEL_DOWN = 167;
+    public static final int KEY_TV = 170;
+    public static final int KEY_TELETEXT = 171;
     public static final int KEY_GUIDE = 172;
+    public static final int KEY_DVR = 173;
+    public static final int KEY_RADIO = 174;
+    public static final int KEY_CAPTIONS = 175;
     public static final int KEY_SETTINGS = 176;
+    public static final int KEY_TV_POWER = 177;
+    public static final int KEY_PROG_RED = 183;
+    public static final int KEY_PROG_GREEN = 184;
+    public static final int KEY_PROG_YELLOW = 185;
+    public static final int KEY_PROG_BLUE = 186;
     public static final int KEY_TV_INPUT = 178;
     public static final int KEY_ALL_APPS = 284;
 
