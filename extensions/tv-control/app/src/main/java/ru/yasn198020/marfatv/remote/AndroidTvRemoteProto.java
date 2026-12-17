@@ -45,6 +45,7 @@ final class AndroidTvRemoteProto {
     static final class Message {
         private final Map<Integer, List<Long>> numbers = new HashMap<>();
         private final Map<Integer, List<byte[]>> blobs = new HashMap<>();
+        private final List<Integer> fieldOrder = new ArrayList<>();
 
         boolean has(int field) {
             return numbers.containsKey(field) || blobs.containsKey(field);
@@ -53,6 +54,22 @@ final class AndroidTvRemoteProto {
         long number(int field, long fallback) {
             List<Long> values = numbers.get(field);
             return values == null || values.isEmpty() ? fallback : values.get(0);
+        }
+
+        String describe() {
+            StringBuilder out = new StringBuilder();
+            for (int field : fieldOrder) {
+                if (out.length() > 0) out.append(", ");
+                out.append("field ").append(field);
+                List<Long> values = numbers.get(field);
+                List<byte[]> data = blobs.get(field);
+                if (values != null && !values.isEmpty()) {
+                    out.append("= ").append(values.get(0));
+                } else if (data != null && !data.isEmpty()) {
+                    out.append(" (bytes=").append(data.get(0).length).append(")");
+                }
+            }
+            return out.length() == 0 ? "пустое сообщение" : out.toString();
         }
     }
 
@@ -64,6 +81,7 @@ final class AndroidTvRemoteProto {
             while (in.available() > 0) {
                 long tag = readVarint(in); field = (int)(tag >>> 3); wire = (int)(tag & 7);
                 if (field <= 0) throw new IOException("Некорректное поле protobuf");
+                result.fieldOrder.add(field);
                 if (wire == 0) {
                     List<Long> values = result.numbers.get(field);
                     if (values == null) { values = new ArrayList<>(); result.numbers.put(field, values); }
