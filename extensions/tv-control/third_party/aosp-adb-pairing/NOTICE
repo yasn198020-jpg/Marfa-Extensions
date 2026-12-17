@@ -1,0 +1,9 @@
+Android Debug Bridge Wireless Debugging pairing protocol interoperability reference:
+- AOSP platform/packages/modules/adb, pairing_connection/pairing_connection.cpp
+- AOSP platform/packages/modules/adb, pairing_auth/pairing_auth.cpp
+- AOSP platform/packages/modules/adb, pairing_auth/aes_128_gcm.cpp
+- AOSP platform/packages/modules/adb, proto/pairing.proto
+
+The protocol behavior implemented in AdbPairingAuth follows the AOSP protocol.
+AOSP source is licensed under Apache License 2.0. This project implementation
+is independently written and is not a verbatim copy of AOSP source.
