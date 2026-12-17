@@ -578,6 +578,14 @@ public class MainActivity extends Activity {
                 new int[]{AndroidTvRemoteControl.KEY_MENU, AndroidTvRemoteControl.KEY_DOWN,
                         AndroidTvRemoteControl.KEY_GUIDE});
         addRemoteRow(remotePanel,
+                new String[]{"ТВ", "Телетекст", "Субтитры"},
+                new int[]{AndroidTvRemoteControl.KEY_TV, AndroidTvRemoteControl.KEY_TELETEXT,
+                        AndroidTvRemoteControl.KEY_CAPTIONS});
+        addRemoteRow(remotePanel,
+                new String[]{"DVR", "Радио", "Питание ТВ"},
+                new int[]{AndroidTvRemoteControl.KEY_DVR, AndroidTvRemoteControl.KEY_RADIO,
+                        AndroidTvRemoteControl.KEY_TV_POWER});
+        addRemoteRow(remotePanel,
                 new String[]{"Громкость +", "Без звука", "Громкость −"},
                 new int[]{AndroidTvRemoteControl.KEY_VOLUME_UP, AndroidTvRemoteControl.KEY_MUTE,
                         AndroidTvRemoteControl.KEY_VOLUME_DOWN});
@@ -591,6 +599,10 @@ public class MainActivity extends Activity {
                         AndroidTvRemoteControl.KEY_MEDIA_REWIND, AndroidTvRemoteControl.KEY_MEDIA_PLAY,
                         AndroidTvRemoteControl.KEY_MEDIA_PAUSE, AndroidTvRemoteControl.KEY_MEDIA_FAST_FORWARD,
                         AndroidTvRemoteControl.KEY_MEDIA_NEXT, AndroidTvRemoteControl.KEY_MEDIA_STOP});
+        addRemoteRow(remotePanel,
+                new String[]{"Красная", "Зелёная", "Жёлтая", "Синяя"},
+                new int[]{AndroidTvRemoteControl.KEY_PROG_RED, AndroidTvRemoteControl.KEY_PROG_GREEN,
+                        AndroidTvRemoteControl.KEY_PROG_YELLOW, AndroidTvRemoteControl.KEY_PROG_BLUE});
         addRemoteRow(remotePanel, new String[]{"1", "2", "3"},
                 new int[]{AndroidTvRemoteControl.KEY_1, AndroidTvRemoteControl.KEY_2, AndroidTvRemoteControl.KEY_3});
         addRemoteRow(remotePanel, new String[]{"4", "5", "6"},
