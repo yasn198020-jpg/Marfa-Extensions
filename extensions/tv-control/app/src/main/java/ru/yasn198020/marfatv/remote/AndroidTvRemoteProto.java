@@ -131,7 +131,7 @@ final class AndroidTvRemoteProto {
         throw new IOException("Слишком длинное число protobuf");
     }
 
-    private static void writeVarint(OutputStream out, long value) {
+    private static void writeVarint(OutputStream out, long value) throws IOException {
         while ((value & ~0x7fL) != 0) {
             out.write((int) ((value & 0x7f) | 0x80));
             value >>>= 7;
