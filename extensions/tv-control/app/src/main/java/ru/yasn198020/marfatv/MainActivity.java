@@ -247,8 +247,7 @@ public class MainActivity extends Activity {
                 Button pairRemote = new Button(this);
                 final String pairedHost = device.ipAddress == null ? "" : device.ipAddress;
                 boolean alreadyPaired = !pairedHost.isEmpty()
-                        && getSharedPreferences("android_tv_remote", MODE_PRIVATE)
-                        .getBoolean("paired_" + pairedHost, false);
+                        && getSharedPreferences("android_tv_remote", MODE_PRIVATE)                        .getBoolean("paired_" + pairedHost, false);
                 pairRemote.setText(alreadyPaired
                         ? "Android TV Remote уже сопряжён" : "Сопрячь Android TV Remote");
                 pairRemote.setEnabled(!alreadyPaired);
@@ -497,8 +496,7 @@ public class MainActivity extends Activity {
 
         remotePanel = new LinearLayout(this);
         remotePanel.setOrientation(LinearLayout.VERTICAL);
-        remotePanel.setPadding(18, 18, 18, 18);
-        remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
+        remotePanel.setPadding(18, 18, 18, 18);        remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
 
         TextView heading = new TextView(this);
         heading.setText("ПУЛЬТ ТЕЛЕВИЗОРА");
@@ -565,56 +563,76 @@ public class MainActivity extends Activity {
         });
         remotePanel.addView(connect);
 
+        // Основные кнопки остаются постоянно видимыми.
         addRemoteRow(remotePanel,
-                new String[]{"⏻", "Вход", "Настройки"},
-                new int[]{AndroidTvRemoteControl.KEY_POWER, AndroidTvRemoteControl.KEY_TV_INPUT,
-                        AndroidTvRemoteControl.KEY_SETTINGS});
-        addRemoteRow(remotePanel,
-                new String[]{"Назад", "▲", "Домой"},
-                new int[]{AndroidTvRemoteControl.KEY_BACK, AndroidTvRemoteControl.KEY_UP,
+                new String[]{"⏻", "Назад", "Домой"},
+                new int[]{AndroidTvRemoteControl.KEY_POWER, AndroidTvRemoteControl.KEY_BACK,
                         AndroidTvRemoteControl.KEY_HOME});
+        addRemoteRow(remotePanel,
+                new String[]{"", "▲", ""},
+                new int[]{AndroidTvRemoteControl.KEY_UP, AndroidTvRemoteControl.KEY_UP,
+                        AndroidTvRemoteControl.KEY_UP});
         addRemoteRow(remotePanel,
                 new String[]{"◀", "OK", "▶"},
                 new int[]{AndroidTvRemoteControl.KEY_LEFT, AndroidTvRemoteControl.KEY_OK,
                         AndroidTvRemoteControl.KEY_RIGHT});
         addRemoteRow(remotePanel,
-                new String[]{"Меню", "▼", "Гид"},
-                new int[]{AndroidTvRemoteControl.KEY_MENU, AndroidTvRemoteControl.KEY_DOWN,
-                        AndroidTvRemoteControl.KEY_GUIDE});
+                new String[]{"Громкость −", "▼", "Громкость +"},
+                new int[]{AndroidTvRemoteControl.KEY_VOLUME_DOWN, AndroidTvRemoteControl.KEY_DOWN,
+                        AndroidTvRemoteControl.KEY_VOLUME_UP});
         addRemoteRow(remotePanel,
-                new String[]{"ТВ", "Телетекст", "Субтитры"},
-                new int[]{AndroidTvRemoteControl.KEY_TV, AndroidTvRemoteControl.KEY_TELETEXT,
-                        AndroidTvRemoteControl.KEY_CAPTIONS});
-        addRemoteRow(remotePanel,
-                new String[]{"DVR", "Радио", "Питание ТВ"},
-                new int[]{AndroidTvRemoteControl.KEY_DVR, AndroidTvRemoteControl.KEY_RADIO,
+                new String[]{"Канал −", "Без звука", "Канал +"},
+                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_DOWN, AndroidTvRemoteControl.KEY_MUTE,
+                        AndroidTvRemoteControl.KEY_CHANNEL_UP});
+
+        final LinearLayout extraControls = new LinearLayout(this);
+        extraControls.setOrientation(LinearLayout.VERTICAL);
+        extraControls.setVisibility(View.GONE);
+
+        Button moreButton = new Button(this);
+        moreButton.setText("Ещё");
+        moreButton.setOnClickListener(v -> {
+            boolean show = extraControls.getVisibility() != View.VISIBLE;
+            extraControls.setVisibility(show ? View.VISIBLE : View.GONE);
+            moreButton.setText(show ? "Скрыть дополнительные кнопки" : "Ещё");
+        });
+        remotePanel.addView(moreButton);
+
+        addRemoteRow(extraControls,
+                new String[]{"Вход", "Настройки", "Меню"},
+                new int[]{AndroidTvRemoteControl.KEY_TV_INPUT, AndroidTvRemoteControl.KEY_SETTINGS,
+                        AndroidTvRemoteControl.KEY_MENU});
+        addRemoteRow(extraControls,
+                new String[]{"Гид", "ТВ", "Инфо"},
+                new int[]{AndroidTvRemoteControl.KEY_GUIDE, AndroidTvRemoteControl.KEY_TV,
+                        AndroidTvRemoteControl.KEY_INFO});
+        addRemoteRow(extraControls,
+                new String[]{"Телетекст", "Субтитры", "Питание ТВ"},
+                new int[]{AndroidTvRemoteControl.KEY_TELETEXT, AndroidTvRemoteControl.KEY_CAPTIONS,
                         AndroidTvRemoteControl.KEY_TV_POWER});
-        addRemoteRow(remotePanel,
-                new String[]{"Громкость +", "Без звука", "Громкость −"},
-                new int[]{AndroidTvRemoteControl.KEY_VOLUME_UP, AndroidTvRemoteControl.KEY_MUTE,
-                        AndroidTvRemoteControl.KEY_VOLUME_DOWN});
-        addRemoteRow(remotePanel,
-                new String[]{"Канал +", "Инфо", "Канал −"},
-                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_UP, AndroidTvRemoteControl.KEY_INFO,
-                        AndroidTvRemoteControl.KEY_CHANNEL_DOWN});
-        addRemoteRow(remotePanel,
+        addRemoteRow(extraControls,
+                new String[]{"DVR", "Радио", "Все приложения"},
+                new int[]{AndroidTvRemoteControl.KEY_DVR, AndroidTvRemoteControl.KEY_RADIO,
+                        AndroidTvRemoteControl.KEY_ALL_APPS});
+        addRemoteRow(extraControls,
                 new String[]{"Предыдущий", "⏪", "▶", "⏸", "⏩", "Следующий", "Стоп"},
                 new int[]{AndroidTvRemoteControl.KEY_MEDIA_PREVIOUS,
                         AndroidTvRemoteControl.KEY_MEDIA_REWIND, AndroidTvRemoteControl.KEY_MEDIA_PLAY,
                         AndroidTvRemoteControl.KEY_MEDIA_PAUSE, AndroidTvRemoteControl.KEY_MEDIA_FAST_FORWARD,
                         AndroidTvRemoteControl.KEY_MEDIA_NEXT, AndroidTvRemoteControl.KEY_MEDIA_STOP});
-        addRemoteRow(remotePanel,
+        addRemoteRow(extraControls,
                 new String[]{"Красная", "Зелёная", "Жёлтая", "Синяя"},
                 new int[]{AndroidTvRemoteControl.KEY_PROG_RED, AndroidTvRemoteControl.KEY_PROG_GREEN,
                         AndroidTvRemoteControl.KEY_PROG_YELLOW, AndroidTvRemoteControl.KEY_PROG_BLUE});
-        addRemoteRow(remotePanel, new String[]{"1", "2", "3"},
+        addRemoteRow(extraControls, new String[]{"1", "2", "3"},
                 new int[]{AndroidTvRemoteControl.KEY_1, AndroidTvRemoteControl.KEY_2, AndroidTvRemoteControl.KEY_3});
-        addRemoteRow(remotePanel, new String[]{"4", "5", "6"},
+        addRemoteRow(extraControls, new String[]{"4", "5", "6"},
                 new int[]{AndroidTvRemoteControl.KEY_4, AndroidTvRemoteControl.KEY_5, AndroidTvRemoteControl.KEY_6});
-        addRemoteRow(remotePanel, new String[]{"7", "8", "9"},
+        addRemoteRow(extraControls, new String[]{"7", "8", "9"},
                 new int[]{AndroidTvRemoteControl.KEY_7, AndroidTvRemoteControl.KEY_8, AndroidTvRemoteControl.KEY_9});
-        addRemoteRow(remotePanel, new String[]{"Все приложения", "0", "Поиск"},
-                new int[]{AndroidTvRemoteControl.KEY_ALL_APPS, AndroidTvRemoteControl.KEY_0, 84});
+        addRemoteRow(extraControls, new String[]{"Поиск", "0"},
+                new int[]{84, AndroidTvRemoteControl.KEY_0});
+        remotePanel.addView(extraControls);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -748,35 +766,3 @@ public class MainActivity extends Activity {
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED) beginUserRequestedScan();
             else renderState(ScanState.PERMISSION_REQUIRED);
         }
-    }
-
-    private void renderState(ScanState newState) {
-        state = newState;
-        statusText.setText(ScanPresentation.labelFor(state));
-        scanButton.setText(state == ScanState.SCANNING
-                ? R.string.cancel_search : R.string.find_tv);
-        scanButton.setEnabled(ScanPresentation.isScanButtonEnabled(state));
-        progressBar.setVisibility(ScanPresentation.isProgressVisible(state)
-                ? View.VISIBLE : View.GONE);
-        if (state == ScanState.SCANNING) scanButton.setEnabled(true);
-    }
-
-    @Override protected void onStop() {
-        if (scanActive) finishScan("Поиск остановлен при уходе с экрана");
-        super.onStop();
-    }
-
-    @Override protected void onDestroy() {
-        handler.removeCallbacks(scanTimeout);
-        if (scanActive) {
-            scanActive = false;
-            if (ssdp != null) ssdp.cancel();
-            if (nsd != null) nsd.stop();
-        }
-        unregisterNetworkMonitor();
-        releaseMulticastLock();
-        remoteCommandExecutor.shutdownNow();
-        if (remoteControl != null) { remoteControl.close(); remoteControl = null; }
-        super.onDestroy();
-    }
-}
