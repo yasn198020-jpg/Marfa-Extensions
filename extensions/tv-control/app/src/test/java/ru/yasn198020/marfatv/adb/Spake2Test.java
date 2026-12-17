@@ -43,6 +43,7 @@ public class Spake2Test {
         byte[] client = pw("adb pair client\0");
         byte[] server = pw("adb pair server\0");
         Spake2 alice = new Spake2(true, client, server, pw("123456"));
+        alice.message();
         try {
             alice.finish(new byte[31]);
         } catch (IllegalArgumentException expected) {
