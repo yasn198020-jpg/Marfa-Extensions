@@ -127,7 +127,8 @@ public final class AndroidTvRemoteControl implements Closeable {
             } else if (message.has(FIELD_START)) {
                 ready = true;
             } else {
-                throw new IOException("Неожиданное сообщение при запуске пульта Android TV Remote");
+                throw new IOException("Неожиданное сообщение при запуске пульта Android TV Remote: "
+                        + message.describe());
             }
         }
         if (!ready) throw new IOException("Телевизор не завершил запуск канала управления");
