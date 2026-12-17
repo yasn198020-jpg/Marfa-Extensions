@@ -3,6 +3,8 @@ package ru.yasn198020.marfatv;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.BroadcastReceiver;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -321,9 +323,7 @@ public class MainActivity extends Activity {
                                                             dialog.dismiss();
                                                             button.setEnabled(true);
                                                             button.setText("Повторить сопряжение");
-                                                            Toast.makeText(MainActivity.this,
-                                                                    "Не удалось выполнить сопряжение: " + e.getMessage(),
-                                                                    Toast.LENGTH_LONG).show();
+                                                            showPairingError("Не удалось выполнить сопряжение", e);
                                                         }
                                                     });
                                                 }
@@ -339,9 +339,7 @@ public class MainActivity extends Activity {
                         @Override public void run() {
                             button.setEnabled(true);
                             button.setText("Повторить сопряжение");
-                            Toast.makeText(MainActivity.this,
-                                    "Не удалось начать TLS-сопряжение: " + e.getMessage(),
-                                    Toast.LENGTH_LONG).show();
+                            showPairingError("Не удалось начать TLS-сопряжение", e);
                         }
                     });
                 }
@@ -349,6 +347,19 @@ public class MainActivity extends Activity {
         }, "Marfa-AndroidTVRemote-Pairing").start();
     }
 
+    private void showPairingError(String title, Exception error) {
+        final String report = title + "\n"
+                + (error.getMessage() == null ? error.getClass().getName() : error.getMessage())
+                + "\nТип исключения: " + error.getClass().getName();
+        new AlertDialog.Builder(MainActivity.this).setTitle(title).setMessage(report)
+                .setPositiveButton("Скопировать ошибку", (dialog, which) -> {
+                    ClipboardManager clipboard = (ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Marfa TV Control error", report));
+                        Toast.makeText(MainActivity.this, "Ошибка скопирована", Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("Закрыть", null).show();
+    }
     private boolean hasAndroidTvRemote(DiscoveredDevice device) {
         for (String type : device.serviceTypes) {
             if (type != null && type.toLowerCase(java.util.Locale.US).contains("androidtvremote")) return true;
