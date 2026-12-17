@@ -37,6 +37,7 @@ import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
 import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
+import ru.yasn198020.marfatv.remote.AndroidTvRemoteControl;
 import java.util.List;
 
 /** Foreground-only, manually started TV discovery screen. */
@@ -54,6 +55,8 @@ public class MainActivity extends Activity {
     private NsdDiscovery nsd;
     private DiscoveryCoordinator coordinator;
     private boolean scanActive;
+    private LinearLayout remotePanel;
+    private AndroidTvRemoteControl remoteControl;
     private BroadcastReceiver networkReceiver;
     private final Runnable scanTimeout = new Runnable() {
         @Override public void run() { finishScan("Поиск завершён"); }
@@ -74,6 +77,7 @@ public class MainActivity extends Activity {
         });
         renderState(ScanState.IDLE);
         showSavedSelection();
+        refreshRemotePanel();
     }
 
     private void beginUserRequestedScan() {
@@ -258,6 +262,7 @@ public class MainActivity extends Activity {
             lp.bottomMargin = 12;
             resultsContainer.addView(card, lp);
         }
+        refreshRemotePanel();
     }
 
 
@@ -312,6 +317,8 @@ public class MainActivity extends Activity {
                                                             button.setEnabled(false);
                                                             getSharedPreferences("android_tv_remote", MODE_PRIVATE)
                                                                     .edit().putBoolean("paired_" + device.ipAddress, true).apply();
+                                                            new SelectedTvStore(MainActivity.this).save(device);
+                                                            refreshRemotePanel();
                                                             Toast.makeText(MainActivity.this,
                                                                     "Телевизор успешно сопряжён", Toast.LENGTH_LONG).show();
                                                         }
@@ -473,6 +480,164 @@ public class MainActivity extends Activity {
         }, "Marfa-TV-Inspector").start();
     }
 
+
+    private void refreshRemotePanel() {
+        if (remotePanel != null && remotePanel.getParent() instanceof LinearLayout) {
+            ((LinearLayout) remotePanel.getParent()).removeView(remotePanel);
+        }
+        remotePanel = null;
+        SelectedTvStore.SavedTv saved = new SelectedTvStore(this).load();
+        if (saved == null || saved.ip == null || !getSharedPreferences("android_tv_remote", MODE_PRIVATE)
+                .getBoolean("paired_" + saved.ip, false)) return;
+
+        remotePanel = new LinearLayout(this);
+        remotePanel.setOrientation(LinearLayout.VERTICAL);
+        remotePanel.setPadding(18, 18, 18, 18);
+        remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
+
+        TextView heading = new TextView(this);
+        heading.setText("ПУЛЬТ ТЕЛЕВИЗОРА");
+        heading.setTextSize(18);
+        heading.setTextColor(0xff17212b);
+        heading.setPadding(0, 0, 0, 8);
+        remotePanel.addView(heading);
+
+        TextView target = new TextView(this);
+        target.setText((saved.name == null ? "Телевизор" : saved.name) + " • " + saved.ip);
+        target.setTextSize(13);
+        target.setTextColor(0xff536273);
+        remotePanel.addView(target);
+
+        final TextView connectionStatus = new TextView(this);
+        connectionStatus.setText("Пульт не подключён");
+        connectionStatus.setTextSize(14);
+        connectionStatus.setPadding(0, 8, 0, 4);
+        remotePanel.addView(connectionStatus);
+
+        Button connect = new Button(this);
+        connect.setText("Подключить пульт");
+        connect.setOnClickListener(v -> {
+            connect.setEnabled(false);
+            connect.setText("Подключение…");
+            connectionStatus.setText("Устанавливаю защищённое соединение с телевизором…");
+            if (remoteControl != null) remoteControl.close();
+            try {
+                remoteControl = new AndroidTvRemoteControl(MainActivity.this, saved.ip,
+                        new AndroidTvRemoteControl.Listener() {
+                            @Override public void onReady() {
+                                runOnUiThread(() -> {
+                                    connectionStatus.setText("Подключено • пульт готов");
+                                    connect.setText("Переподключить");
+                                    connect.setEnabled(true);
+                                });
+                            }
+                            @Override public void onDisconnected(String reason) {
+                                runOnUiThread(() -> {
+                                    connectionStatus.setText("Связь потеряна: " + reason);
+                                    connect.setText("Подключить снова");
+                                    connect.setEnabled(true);
+                                });
+                            }
+                        });
+                final AndroidTvRemoteControl client = remoteControl;
+                new Thread(() -> {
+                    try {
+                        client.connect();
+                    } catch (Exception e) {
+                        client.close();
+                        runOnUiThread(() -> {
+                            connectionStatus.setText("Ошибка подключения: " + e.getMessage());
+                            connect.setText("Повторить подключение");
+                            connect.setEnabled(true);
+                        });
+                    }
+                }, "Marfa-AndroidTVRemote-Connect").start();
+            } catch (Exception e) {
+                connectionStatus.setText("Ошибка: " + e.getMessage());
+                connect.setText("Повторить подключение");
+                connect.setEnabled(true);
+            }
+        });
+        remotePanel.addView(connect);
+
+        addRemoteRow(remotePanel,
+                new String[]{"⏻", "Вход", "Настройки"},
+                new int[]{AndroidTvRemoteControl.KEY_POWER, AndroidTvRemoteControl.KEY_TV_INPUT,
+                        AndroidTvRemoteControl.KEY_SETTINGS});
+        addRemoteRow(remotePanel,
+                new String[]{"Назад", "▲", "Домой"},
+                new int[]{AndroidTvRemoteControl.KEY_BACK, AndroidTvRemoteControl.KEY_UP,
+                        AndroidTvRemoteControl.KEY_HOME});
+        addRemoteRow(remotePanel,
+                new String[]{"◀", "OK", "▶"},
+                new int[]{AndroidTvRemoteControl.KEY_LEFT, AndroidTvRemoteControl.KEY_OK,
+                        AndroidTvRemoteControl.KEY_RIGHT});
+        addRemoteRow(remotePanel,
+                new String[]{"Меню", "▼", "Гид"},
+                new int[]{AndroidTvRemoteControl.KEY_MENU, AndroidTvRemoteControl.KEY_DOWN,
+                        AndroidTvRemoteControl.KEY_GUIDE});
+        addRemoteRow(remotePanel,
+                new String[]{"Громкость +", "Без звука", "Громкость −"},
+                new int[]{AndroidTvRemoteControl.KEY_VOLUME_UP, AndroidTvRemoteControl.KEY_MUTE,
+                        AndroidTvRemoteControl.KEY_VOLUME_DOWN});
+        addRemoteRow(remotePanel,
+                new String[]{"Канал +", "Инфо", "Канал −"},
+                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_UP, AndroidTvRemoteControl.KEY_INFO,
+                        AndroidTvRemoteControl.KEY_CHANNEL_DOWN});
+        addRemoteRow(remotePanel,
+                new String[]{"Предыдущий", "⏪", "▶", "⏸", "⏩", "Следующий", "Стоп"},
+                new int[]{AndroidTvRemoteControl.KEY_MEDIA_PREVIOUS,
+                        AndroidTvRemoteControl.KEY_MEDIA_REWIND, AndroidTvRemoteControl.KEY_MEDIA_PLAY,
+                        AndroidTvRemoteControl.KEY_MEDIA_PAUSE, AndroidTvRemoteControl.KEY_MEDIA_FAST_FORWARD,
+                        AndroidTvRemoteControl.KEY_MEDIA_NEXT, AndroidTvRemoteControl.KEY_MEDIA_STOP});
+        addRemoteRow(remotePanel, new String[]{"1", "2", "3"},
+                new int[]{AndroidTvRemoteControl.KEY_1, AndroidTvRemoteControl.KEY_2, AndroidTvRemoteControl.KEY_3});
+        addRemoteRow(remotePanel, new String[]{"4", "5", "6"},
+                new int[]{AndroidTvRemoteControl.KEY_4, AndroidTvRemoteControl.KEY_5, AndroidTvRemoteControl.KEY_6});
+        addRemoteRow(remotePanel, new String[]{"7", "8", "9"},
+                new int[]{AndroidTvRemoteControl.KEY_7, AndroidTvRemoteControl.KEY_8, AndroidTvRemoteControl.KEY_9});
+        addRemoteRow(remotePanel, new String[]{"Все приложения", "0", "Поиск"},
+                new int[]{AndroidTvRemoteControl.KEY_ALL_APPS, AndroidTvRemoteControl.KEY_0, 84});
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = 14;
+        resultsContainer.addView(remotePanel, lp);
+    }
+
+    private void addRemoteRow(LinearLayout parent, String[] labels, int[] keys) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < labels.length; i++) {
+            final int key = keys[i];
+            Button button = new Button(this);
+            button.setText(labels[i]);
+            button.setTextSize(11);
+            button.setMinHeight(44);
+            button.setPadding(2, 2, 2, 2);
+            button.setOnClickListener(v -> sendRemoteKey(key));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            lp.setMargins(2, 2, 2, 2);
+            row.addView(button, lp);
+        }
+        parent.addView(row);
+    }
+
+    private void sendRemoteKey(int keyCode) {
+        AndroidTvRemoteControl client = remoteControl;
+        if (client == null || !client.isConnected()) {
+            Toast.makeText(this, "Сначала подключите пульт к телевизору", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            client.sendKey(keyCode);
+        } catch (Exception e) {
+            Toast.makeText(this, "Не удалось отправить команду: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void showSavedSelection() {
         SelectedTvStore.SavedTv saved = new SelectedTvStore(this).load();
         if (saved != null && !scanActive) {
@@ -577,6 +742,7 @@ public class MainActivity extends Activity {
         }
         unregisterNetworkMonitor();
         releaseMulticastLock();
+        if (remoteControl != null) { remoteControl.close(); remoteControl = null; }
         super.onDestroy();
     }
 }
