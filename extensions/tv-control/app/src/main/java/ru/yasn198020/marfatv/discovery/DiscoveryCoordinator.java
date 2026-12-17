@@ -38,7 +38,11 @@ public final class DiscoveryCoordinator {
         if(old==null){devices.put(targetKey,incoming);return;}
         Set<String> sources=new LinkedHashSet<>(old.sources);sources.addAll(incoming.sources);Set<String> types=new LinkedHashSet<>(old.serviceTypes);types.addAll(incoming.serviceTypes);Map<String,String> attrs=new LinkedHashMap<>(old.attributes);attrs.putAll(incoming.attributes);
         String name=preferHumanName(old.name,incoming.name);
-        devices.put(targetKey,new DiscoveredDevice(targetKey,name,first(old.manufacturer,incoming.manufacturer),first(old.model,incoming.model),first(old.ipAddress,incoming.ipAddress),old.port!=0?old.port:incoming.port,first(old.udn,incoming.udn),preferConfirmed(old.classification,incoming.classification),sources,types,Math.max(old.lastSeen,incoming.lastSeen),first(old.descriptionUrl,incoming.descriptionUrl),attrs));
+        devices.put(targetKey,new DiscoveredDevice(targetKey,name,first(old.manufacturer,incoming.manufacturer),first(old.model,incoming.model),first(old.ipAddress,incoming.ipAddress),incomingHasAndroidTvRemote(incoming)?incoming.port:(old.port!=0?old.port:incoming.port),first(old.udn,incoming.udn),preferConfirmed(old.classification,incoming.classification),sources,types,Math.max(old.lastSeen,incoming.lastSeen),first(old.descriptionUrl,incoming.descriptionUrl),attrs));
+    }
+    private static boolean incomingHasAndroidTvRemote(DiscoveredDevice device){
+        for(String type:device.serviceTypes)if(type!=null&&type.toLowerCase(Locale.US).contains("androidtvremote"))return true;
+        return false;
     }
     private static String preferHumanName(String a,String b){if(a==null)return b;if(b==null)return a;String x=a.toLowerCase(Locale.US),y=b.toLowerCase(Locale.US);if(x.startsWith("beyondtv")&&!y.startsWith("beyondtv"))return b;return a;}
     private static String preferConfirmed(String a,String b){if(a==null)return b;if(b==null)return a;if(b.contains("подтверждён"))return b;return a;}
