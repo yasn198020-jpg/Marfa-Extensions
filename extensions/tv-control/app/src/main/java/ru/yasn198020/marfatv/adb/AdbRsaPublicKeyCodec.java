@@ -44,7 +44,7 @@ public final class AdbRsaPublicKeyCodec {
 
         byte[] result = new byte[ENCODED_SIZE];
         putIntLe(result, 0, MODULUS_WORDS);
-        BigInteger n0 = littleEndianToBigInteger(modulus, 4);
+        BigInteger n0 = modulus.and(TWO_POW_32.subtract(BigInteger.ONE));
         long inverse = n0.modInverse(TWO_POW_32).negate().mod(TWO_POW_32).longValue();
         putIntLe(result, 4, inverse);
 
@@ -67,12 +67,6 @@ public final class AdbRsaPublicKeyCodec {
         return Base64.getEncoder().encodeToString(encode(key)) + " " + hostLabel;
     }
 
-    private static BigInteger littleEndianToBigInteger(BigInteger value, int bytes) {
-        byte[] bigEndian = toFixedBigEndian(value, bytes);
-        reverse(bigEndian);
-        return new BigInteger(1, bigEndian);
-    }
-
     private static void putLittleEndian(BigInteger value, byte[] target, int offset, int length) {
         byte[] bigEndian = toFixedBigEndian(value, length);
         for (int i = 0; i < length; i++) target[offset + i] = bigEndian[length - 1 - i];
@@ -86,14 +80,6 @@ public final class AdbRsaPublicKeyCodec {
         byte[] result = new byte[length];
         System.arraycopy(source, sourceOffset, result, length - sourceLength, sourceLength);
         return result;
-    }
-
-    private static void reverse(byte[] bytes) {
-        for (int left = 0, right = bytes.length - 1; left < right; left++, right--) {
-            byte tmp = bytes[left];
-            bytes[left] = bytes[right];
-            bytes[right] = tmp;
-        }
     }
 
     private static void putIntLe(byte[] target, int offset, long value) {
