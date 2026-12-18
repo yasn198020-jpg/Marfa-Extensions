@@ -42,8 +42,16 @@ final class Spake2 {
 
     /** Alice is the initiating side, i.e. the ADB host/client. */
     Spake2(boolean alice, byte[] myName, byte[] theirName, byte[] password) {
-        if (myName == null || theirName == null || password == null) {
+        this(alice, myName, theirName, password, randomBytes());
+    }
+
+    /** Deterministic randomness is exposed only package-wide for protocol tests. */
+    Spake2(boolean alice, byte[] myName, byte[] theirName, byte[] password, byte[] random) {
+        if (myName == null || theirName == null || password == null || random == null) {
             throw new IllegalArgumentException("SPAKE2 inputs must not be null");
+        }
+        if (random.length != 64) {
+            throw new IllegalArgumentException("SPAKE2 randomness must be exactly 64 bytes");
         }
         this.alice = alice;
         this.myName = myName.clone();
@@ -55,10 +63,15 @@ final class Spake2 {
         if (w.testBit(1)) w = w.add(L.shiftLeft(1));
         if (w.testBit(2)) w = w.add(L.shiftLeft(2));
         this.password = w;
-        byte[] random = new byte[64];
-        new SecureRandom().nextBytes(random);
-        secret = littleEndian(random).mod(L).shiftLeft(3);
-        java.util.Arrays.fill(random, (byte) 0);
+        byte[] randomCopy = random.clone();
+        secret = littleEndian(randomCopy).mod(L).shiftLeft(3);
+        java.util.Arrays.fill(randomCopy, (byte) 0);
+    }
+
+    private static byte[] randomBytes() {
+        byte[] bytes = new byte[64];
+        new SecureRandom().nextBytes(bytes);
+        return bytes;
     }
 
     /** Returns the 32-byte SPAKE2 message to send to the peer. */
