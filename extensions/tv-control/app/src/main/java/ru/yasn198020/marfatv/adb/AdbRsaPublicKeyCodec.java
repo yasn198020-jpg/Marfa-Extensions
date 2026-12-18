@@ -11,7 +11,7 @@ package ru.yasn198020.marfatv.adb;
 
 import java.math.BigInteger;
 import java.security.interfaces.RSAPublicKey;
-import android.util.Base64;
+import org.bouncycastle.util.encoders.Base64;
 
 /**
  * Encodes RSA public keys in the Android-specific format accepted by adbd.
@@ -64,7 +64,7 @@ public final class AdbRsaPublicKeyCodec {
                 hostLabel.indexOf('\r') >= 0 || hostLabel.indexOf('\0') >= 0) {
             throw new IllegalArgumentException("Invalid ADB host label");
         }
-        return Base64.encodeToString(encode(key), Base64.NO_WRAP) + " " + hostLabel;
+        return Base64.toBase64String(encode(key)) + " " + hostLabel;
     }
 
     private static void putLittleEndian(BigInteger value, byte[] target, int offset, int length) {
