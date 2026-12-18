@@ -450,7 +450,7 @@ public class MainActivity extends Activity {
                                         .putString("guid_" + device.ipAddress, result.deviceGuid)
                                         .putString("key_sha256_" + device.ipAddress, result.publicKeySha256)
                                         .apply();
-                                button.setText("ADB сопряжён • приложения доступны");
+                                button.setText("ADB-сопряжение выполнено");
                                 button.setEnabled(false);
                                 Toast.makeText(MainActivity.this,
                                         "ADB-сопряжение успешно. GUID: " + result.deviceGuid,
