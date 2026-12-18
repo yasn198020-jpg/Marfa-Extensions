@@ -14,8 +14,8 @@ public class Spake2Test {
 
     @Test
     public void deterministicRandomnessProducesRepeatableProtocolMessages() {
-        byte[] client = pw("adb pair client\\0");
-        byte[] server = pw("adb pair server\\0");
+        byte[] client = pw("adb pair client\0");
+        byte[] server = pw("adb pair server\0");
         byte[] password = pw("123456");
         byte[] aliceRandom = new byte[64];
         byte[] bobRandom = new byte[64];
