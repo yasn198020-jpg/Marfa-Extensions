@@ -28,9 +28,9 @@ public final class DiscoveryCoordinator {
     public synchronized void addNsd(String serviceName,String serviceType,InetAddress address,int port){ addNsd(serviceName,serviceType,address,port,Collections.<String,String>emptyMap()); }
     public synchronized void addNsd(String serviceName,String serviceType,InetAddress address,int port,Map<String,String> attributes){
         String ip=address==null?null:address.getHostAddress();String key="nsd:"+safe(serviceType).toLowerCase(Locale.US)+":"+safe(serviceName).toLowerCase(Locale.US)+":"+safe(ip)+":"+port;
-        Set<String> sources=new LinkedHashSet<>();sources.add("mDNS/DNS-SD");Set<String> types=new LinkedHashSet<>();types.add(serviceType);
+        Set<String> sources=new LinkedHashSet<>();sources.add("mDNS/DNS-SD");Set<String> types=new LinkedHashSet<>();types.add(serviceType);\n        Map<String,String> resolvedAttributes=new LinkedHashMap<>(attributes);\n        resolvedAttributes.put("marfa.internal.servicePort."+safe(serviceType).toLowerCase(Locale.US),Integer.toString(port));
         String t=safe(serviceType).toLowerCase(Locale.US);String classification=t.contains("airplay")?"Служба AirPlay обнаружена":t.contains("googlecast")?"Google Cast обнаружен":t.contains("roku")?"Служба Roku обнаружена":t.contains("androidtv")?"Android TV Remote обнаружен":"Сетевое устройство — ТВ-кандидат";
-        merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,classification,sources,types,System.currentTimeMillis(),null,attributes));
+        merge(new DiscoveredDevice(key,serviceName,null,null,ip,port,null,classification,sources,types,System.currentTimeMillis(),null,resolvedAttributes));
     }
     private void merge(DiscoveredDevice incoming){
         String targetKey=incoming.key;DiscoveredDevice old=devices.get(targetKey);
