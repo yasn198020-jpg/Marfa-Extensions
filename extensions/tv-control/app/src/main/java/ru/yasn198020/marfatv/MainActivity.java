@@ -36,6 +36,7 @@ import ru.yasn198020.marfatv.discovery.UpnpControlClient;
 import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
+import ru.yasn198020.marfatv.adb.AdbPairingClient;
 import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteControl;
 import java.util.List;
@@ -215,6 +216,19 @@ public class MainActivity extends Activity {
             });
             card.addView(inspect);
 
+            if (hasAdbPairingService(device)) {
+                final int adbPairingPort = getAdbPairingPort(device);
+                Button pairAdb = new Button(this);
+                boolean adbAlreadyPaired = device.ipAddress != null
+                        && getSharedPreferences("adb_wireless", MODE_PRIVATE)
+                        .getBoolean("paired_" + device.ipAddress, false);
+                pairAdb.setText(adbAlreadyPaired
+                        ? "ADB-сопряжение уже выполнено" : "Сопрячь ADB для списка приложений");
+                pairAdb.setEnabled(!adbAlreadyPaired && adbPairingPort > 0);
+                pairAdb.setOnClickListener(v -> showAdbPairingDialog(device, adbPairingPort, pairAdb));
+                card.addView(pairAdb);
+            }
+
             if (hasAndroidTvRemote(device)) {
                 Button remoteCheck = new Button(this);
                 remoteCheck.setText("Проверить Android TV Remote");
@@ -372,6 +386,89 @@ public class MainActivity extends Activity {
                     }
                 }).setNegativeButton("Закрыть", null).show();
     }
+    private boolean hasAdbPairingService(DiscoveredDevice device) {
+        for (String type : device.serviceTypes) {
+            if (type != null && type.toLowerCase(java.util.Locale.US)
+                    .contains("_adb-tls-pairing._tcp")) return true;
+        }
+        return false;
+    }
+
+    private int getAdbPairingPort(DiscoveredDevice device) {
+        for (String type : device.serviceTypes) {
+            if (type == null || !type.toLowerCase(java.util.Locale.US)
+                    .contains("_adb-tls-pairing._tcp")) continue;
+            String value = device.attributes.get("marfa.internal.servicePort."
+                    + type.toLowerCase(java.util.Locale.US));
+            if (value == null) continue;
+            try {
+                int port = Integer.parseInt(value);
+                if (port > 0 && port <= 65535) return port;
+            } catch (NumberFormatException ignored) { }
+        }
+        return 0;
+    }
+
+    private void showAdbPairingDialog(final DiscoveredDevice device,
+                                      final int pairingPort, final Button button) {
+        if (device.ipAddress == null || pairingPort <= 0) {
+            Toast.makeText(this, "Не найден адрес или порт ADB pairing", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final EditText codeInput = new EditText(this);
+        codeInput.setSingleLine(true);
+        codeInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        codeInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(6)});
+        codeInput.setHint("Шестизначный код с экрана ТВ");
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Сопряжение ADB")
+                .setMessage("Откройте на телевизоре «Для разработчиков → Беспроводная отладка → Сопрячь устройство». Введите шестизначный код.")
+                .setView(codeInput)
+                .setNegativeButton("Отмена", null)
+                .setPositiveButton("Сопрячь", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    final String code = codeInput.getText().toString().trim();
+                    if (!code.matches("[0-9]{6}")) {
+                        codeInput.setError("Введите ровно 6 цифр");
+                        return;
+                    }
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setEnabled(false);
+                    button.setEnabled(false);
+                    button.setText("Выполняется ADB-сопряжение…");
+                    new Thread(() -> {
+                        try {
+                            final AdbPairingClient.PairingResult result =
+                                    AdbPairingClient.pair(MainActivity.this, device.ipAddress,
+                                            pairingPort, code);
+                            runOnUiThread(() -> {
+                                dialog.dismiss();
+                                getSharedPreferences("adb_wireless", MODE_PRIVATE).edit()
+                                        .putBoolean("paired_" + device.ipAddress, true)
+                                        .putString("guid_" + device.ipAddress, result.deviceGuid)
+                                        .putString("key_sha256_" + device.ipAddress, result.publicKeySha256)
+                                        .apply();
+                                button.setText("ADB сопряжён • приложения доступны");
+                                button.setEnabled(false);
+                                Toast.makeText(MainActivity.this,
+                                        "ADB-сопряжение успешно. GUID: " + result.deviceGuid,
+                                        Toast.LENGTH_LONG).show();
+                            });
+                        } catch (final Exception error) {
+                            runOnUiThread(() -> {
+                                button.setEnabled(true);
+                                button.setText("Повторить ADB-сопряжение");
+                                dialog.dismiss();
+                                showPairingError("Не удалось выполнить ADB-сопряжение", error);
+                            });
+                        }
+                    }, "Marfa-ADB-Pairing").start();
+                }));
+        dialog.show();
+    }
+
     private boolean hasAndroidTvRemote(DiscoveredDevice device) {
         for (String type : device.serviceTypes) {
             if (type != null && type.toLowerCase(java.util.Locale.US).contains("androidtvremote")) return true;
