@@ -25,6 +25,10 @@ public class AdbRsaPublicKeyCodecTest {
 
         BigInteger modulus = fromLittleEndian(encoded, 8, 256);
         assertEquals(key.getModulus(), modulus);
+        BigInteger lowWord = modulus.and(BigInteger.ONE.shiftLeft(32).subtract(BigInteger.ONE));
+        BigInteger n0inv = fromLittleEndian(encoded, 4, 4);
+        assertEquals(BigInteger.ONE.shiftLeft(32).subtract(BigInteger.ONE),
+                lowWord.multiply(n0inv).mod(BigInteger.ONE.shiftLeft(32)));
         BigInteger rr = fromLittleEndian(encoded, 264, 256);
         assertEquals(BigInteger.ONE.shiftLeft(4096).mod(key.getModulus()), rr);
         assertEquals(key.getPublicExponent().intValue(),
