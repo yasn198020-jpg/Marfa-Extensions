@@ -66,8 +66,10 @@ final class AdbTlsSupport {
         if (!Conscrypt.isConscrypt(socket)) {
             throw new IllegalArgumentException("ADB pairing requires a Conscrypt TLS socket");
         }
+        socket.setUseClientMode(true);
         socket.setEnabledProtocols(new String[]{TLS_PROTOCOL});
         socket.setSoTimeout(10000);
+        socket.setTcpNoDelay(true);
     }
 
     static byte[] exportPairingKeyMaterial(SSLSocket socket) throws Exception {
