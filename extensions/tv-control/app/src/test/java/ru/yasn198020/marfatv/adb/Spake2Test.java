@@ -12,6 +12,14 @@ public class Spake2Test {
         return Spake2.ascii(value);
     }
 
+    private static byte[] hex(String value) {
+        byte[] result = new byte[value.length() / 2];
+        for (int i = 0; i < result.length; i++) {
+            result[i] = (byte) Integer.parseInt(value.substring(i * 2, i * 2 + 2), 16);
+        }
+        return result;
+    }
+
     @Test
     public void deterministicRandomnessProducesRepeatableProtocolMessages() {
         byte[] client = pw("adb pair client\0");
@@ -30,8 +38,15 @@ public class Spake2Test {
         byte[] bobMessage = bob.message();
         assertEquals(32, aliceMessage.length);
         assertEquals(32, bobMessage.length);
-        assertEquals(64, alice.finish(bobMessage).length);
-        assertArrayEquals(alice.finish(bobMessage), bob.finish(aliceMessage));
+        // Fixed reference values calculated separately from the BoringSSL SPAKE2 equations.
+        assertArrayEquals(hex("e76f501aa675e61c7e6ae406c6675313981cade10f931023098660c6d3439a97"),
+                aliceMessage);
+        assertArrayEquals(hex("21851c921029710bb2affae903da1d27cc4a4dee89644bfd1df978f5941bb943"),
+                bobMessage);
+        byte[] expectedKey = hex("96cb1447ebd115926fb372790e3bec254f046f5902f2765e4ed18f125b3cb0ed"
+                + "4a61629b4e2be5c2596f61d9ac35df089df5478dc9fa721db09e717384626167");
+        assertArrayEquals(expectedKey, alice.finish(bobMessage));
+        assertArrayEquals(expectedKey, bob.finish(aliceMessage));
 
         Spake2 aliceAgain = new Spake2(true, client, server, password, aliceRandom);
         assertArrayEquals(aliceMessage, aliceAgain.message());
