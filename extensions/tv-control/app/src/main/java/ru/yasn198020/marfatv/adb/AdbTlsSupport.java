@@ -9,6 +9,8 @@
  */
 package ru.yasn198020.marfatv.adb;
 
+import android.content.Context;
+
 import org.conscrypt.Conscrypt;
 
 import java.security.Provider;
@@ -33,6 +35,20 @@ final class AdbTlsSupport {
     private static final int EXPORTER_LENGTH = 64;
 
     private AdbTlsSupport() { }
+
+    /**
+     * Creates the dedicated ADB pairing context with the persistent AndroidKeyStore
+     * identity and a pairing-only trust manager. The trust manager intentionally
+     * accepts the TV certificate because SPAKE2 authenticates the peer and binds
+     * that authentication to this TLS session's exporter. Never reuse this context
+     * for ordinary HTTPS or other application traffic.
+     */
+    static SSLContext createPairingContext(Context context) throws Exception {
+        AdbIdentityStore.Identity identity = AdbIdentityStore.loadOrCreate(context);
+        KeyManager[] keyManagers = new KeyManager[]{new AdbIdentityKeyManager(identity)};
+        TrustManager[] trustManagers = new TrustManager[]{new AdbPairingTrustManager()};
+        return createContext(keyManagers, trustManagers);
+    }
 
     static SSLContext createContext(KeyManager[] keyManagers,
                                     TrustManager[] trustManagers) throws Exception {
