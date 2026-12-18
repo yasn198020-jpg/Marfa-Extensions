@@ -216,16 +216,27 @@ public class MainActivity extends Activity {
             });
             card.addView(inspect);
 
-            if (hasAdbPairingService(device)) {
+            if (shouldShowAdbPairing(device)) {
                 final int adbPairingPort = getAdbPairingPort(device);
+                final boolean adbServiceFound = hasAdbPairingService(device);
                 Button pairAdb = new Button(this);
                 boolean adbAlreadyPaired = device.ipAddress != null
                         && getSharedPreferences("adb_wireless", MODE_PRIVATE)
                         .getBoolean("paired_" + device.ipAddress, false);
-                pairAdb.setText(adbAlreadyPaired
-                        ? "ADB-сопряжение уже выполнено" : "Сопрячь ADB для списка приложений");
-                pairAdb.setEnabled(!adbAlreadyPaired && adbPairingPort > 0);
-                pairAdb.setOnClickListener(v -> showAdbPairingDialog(device, adbPairingPort, pairAdb));
+                if (adbAlreadyPaired) {
+                    pairAdb.setText("ADB-сопряжение уже выполнено");
+                    pairAdb.setEnabled(false);
+                } else if (adbServiceFound && adbPairingPort > 0) {
+                    pairAdb.setText("Сопрячь ADB для списка приложений");
+                    pairAdb.setEnabled(true);
+                    pairAdb.setOnClickListener(v ->
+                            showAdbPairingDialog(device, adbPairingPort, pairAdb));
+                } else {
+                    pairAdb.setText(adbServiceFound
+                            ? "ADB-служба найдена, но порт не определён"
+                            : "ADB не обнаружен — включите «Беспроводную отладку» и повторите поиск");
+                    pairAdb.setEnabled(false);
+                }
                 card.addView(pairAdb);
             }
 
@@ -386,6 +397,12 @@ public class MainActivity extends Activity {
                     }
                 }).setNegativeButton("Закрыть", null).show();
     }
+    private boolean shouldShowAdbPairing(DiscoveredDevice device) {
+        // Keep ADB status visible for Android TV devices even when the
+        // temporary pairing service has not yet been discovered by mDNS.
+        return hasAdbPairingService(device) || hasAndroidTvRemote(device);
+    }
+
     private boolean hasAdbPairingService(DiscoveredDevice device) {
         for (String type : device.serviceTypes) {
             if (type != null && type.toLowerCase(java.util.Locale.US)
