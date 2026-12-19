@@ -373,7 +373,7 @@ public final class AppsActivity extends Activity {
             }
             String shortUrl = iconUrl == null ? "(без URL)" : iconUrl;
             if (shortUrl.length() > 220) shortUrl = shortUrl.substring(0, 220) + "…";
-            lastReport += "\\nЗначок: " + shortUrl + "\\nРезультат: " + outcome + "\\n";
+            lastReport += "\nЗначок: " + shortUrl + "\nРезультат: " + outcome + "\n";
             status.setText("Значки: " + iconsLoaded + " загружено, "
                     + iconsFailed + " не загружено");
         });
