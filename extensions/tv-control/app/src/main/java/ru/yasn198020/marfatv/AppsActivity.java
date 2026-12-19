@@ -6,6 +6,8 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.Editable;
@@ -15,6 +17,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,6 +28,9 @@ import ru.yasn198020.marfatv.storage.SelectedTvStore;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.io.InputStream;
 
 /** Separate searchable catalogue of applications reported by the selected TV. */
 public final class AppsActivity extends Activity {
@@ -221,11 +227,29 @@ public final class AppsActivity extends Activity {
         cardLp.bottomMargin = dp(9);
         list.addView(card, cardLp);
 
+        LinearLayout identity = new LinearLayout(this);
+        identity.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(this);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setBackground(round(0xff263647, 12, 0xff40556a));
+        icon.setPadding(dp(5), dp(5), dp(5), dp(5));
+        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(54), dp(54));
+        iconLp.rightMargin = dp(13);
+        identity.addView(icon, iconLp);
+        loadAppIcon(app.iconUrl, icon);
+        LinearLayout labels = new LinearLayout(this);
+        labels.setOrientation(LinearLayout.VERTICAL);
+        labels.setGravity(Gravity.CENTER_VERTICAL);
         TextView name = text(app.displayName, 16, TEXT, true);
-        card.addView(name);
+        labels.addView(name);
         TextView packageId = text(app.packageName, 11, MUTED, false);
-        packageId.setPadding(0, dp(3), 0, dp(10));
-        card.addView(packageId);
+        packageId.setPadding(0, dp(4), 0, 0);
+        labels.addView(packageId);
+        identity.addView(labels, new LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(identity);
+        View gap = new View(this);
+        card.addView(gap, new LinearLayout.LayoutParams(1, dp(10)));
 
         TextView result = text("", 11, ACCENT, false);
         LinearLayout actions = new LinearLayout(this);
@@ -268,6 +292,46 @@ public final class AppsActivity extends Activity {
         card.addView(actions);
         result.setPadding(0, dp(7), 0, 0);
         card.addView(result);
+    }
+
+    private void loadAppIcon(final String iconUrl, final ImageView target) {
+        target.setImageDrawable(null);
+        if (iconUrl == null || iconUrl.trim().isEmpty()) return;
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            InputStream stream = null;
+            try {
+                URL url = new URL(iconUrl);
+                // Only fetch the icon endpoint advertised by the selected TV itself.
+                if (!"http".equalsIgnoreCase(url.getProtocol())
+                        || !host.equals(url.getHost())) return;
+                connection = (HttpURLConnection) url.openConnection();
+                connection.setConnectTimeout(3500);
+                connection.setReadTimeout(5000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestMethod("GET");
+                int code = connection.getResponseCode();
+                if (code != HttpURLConnection.HTTP_OK) return;
+                int length = connection.getContentLength();
+                if (length > 2 * 1024 * 1024) return;
+                stream = connection.getInputStream();
+                Bitmap bitmap = BitmapFactory.decodeStream(stream);
+                if (bitmap != null && !isFinishing()) {
+                    runOnUiThread(() -> {
+                        if (target.getParent() != null
+                                && iconUrl.equals(target.getTag())) {
+                            target.setImageBitmap(bitmap);
+                        }
+                    });
+                }
+            } catch (Exception ignored) {
+                // Keep the neutral placeholder if the TV icon endpoint is unavailable.
+            } finally {
+                if (stream != null) try { stream.close(); } catch (Exception ignored) { }
+                if (connection != null) connection.disconnect();
+            }
+        }, "Marfa-TV-App-Icon").start();
+        target.setTag(iconUrl);
     }
 
     private View emptyState(String title, String subtitle) {
