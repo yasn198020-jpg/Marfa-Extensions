@@ -49,6 +49,8 @@ public final class AppsActivity extends Activity {
     private Button refresh;
     private String host;
     private String lastReport = "Отчёт ещё не получен. Нажмите «Обновить».";
+    private int iconsLoaded;
+    private int iconsFailed;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -168,6 +170,8 @@ public final class AppsActivity extends Activity {
             final MagiConnectAppsClient.Result result = MagiConnectAppsClient.fetch(host);
             runOnUiThread(() -> {
                 lastReport = result.report;
+                iconsLoaded = 0;
+                iconsFailed = 0;
                 refresh.setEnabled(true);
                 progress.setVisibility(View.GONE);
                 if (result.success) {
@@ -297,41 +301,82 @@ public final class AppsActivity extends Activity {
     private void loadAppIcon(final String iconUrl, final ImageView target) {
         target.setImageDrawable(null);
         target.setTag(iconUrl);
-        if (iconUrl == null || iconUrl.trim().isEmpty()) return;
+        if (iconUrl == null || iconUrl.trim().isEmpty()) {
+            recordIconResult(iconUrl, "URL отсутствует");
+            return;
+        }
         new Thread(() -> {
             HttpURLConnection connection = null;
             InputStream stream = null;
+            Bitmap bitmap = null;
+            String outcome = "неизвестная ошибка";
             try {
-                URL url = new URL(iconUrl);
-                // Only fetch the icon endpoint advertised by the selected TV itself.
-                if (!"http".equalsIgnoreCase(url.getProtocol())
-                        || !host.equals(url.getHost())) return;
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setConnectTimeout(3500);
-                connection.setReadTimeout(5000);
-                connection.setInstanceFollowRedirects(false);
-                connection.setRequestMethod("GET");
-                int code = connection.getResponseCode();
-                if (code != HttpURLConnection.HTTP_OK) return;
-                int length = connection.getContentLength();
-                if (length > 2 * 1024 * 1024) return;
-                stream = connection.getInputStream();
-                Bitmap bitmap = BitmapFactory.decodeStream(stream);
-                if (bitmap != null && !isFinishing()) {
-                    runOnUiThread(() -> {
-                        if (target.getParent() != null
-                                && iconUrl.equals(target.getTag())) {
-                            target.setImageBitmap(bitmap);
+                URL url = new URL(iconUrl.trim());
+                String expectedHost = host == null ? "" : host.trim();
+                if (!"http".equalsIgnoreCase(url.getProtocol())) {
+                    outcome = "неподдерживаемый протокол: " + url.getProtocol();
+                } else if (!expectedHost.equalsIgnoreCase(url.getHost())) {
+                    outcome = "адрес значка не совпадает с IP ТВ (URL host="
+                            + url.getHost() + ", выбран ТВ=" + expectedHost + ")";
+                } else {
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setConnectTimeout(6000);
+                    connection.setReadTimeout(8000);
+                    connection.setInstanceFollowRedirects(true);
+                    connection.setRequestMethod("GET");
+                    connection.setRequestProperty("Accept", "image/png,image/*,*/*");
+                    int code = connection.getResponseCode();
+                    String contentType = connection.getContentType();
+                    int length = connection.getContentLength();
+                    if (code != HttpURLConnection.HTTP_OK) {
+                        outcome = "HTTP " + code + (contentType == null ? "" : ", " + contentType);
+                    } else if (length > 2 * 1024 * 1024) {
+                        outcome = "файл слишком большой: " + length + " байт";
+                    } else {
+                        stream = connection.getInputStream();
+                        bitmap = BitmapFactory.decodeStream(stream);
+                        if (bitmap == null) {
+                            outcome = "HTTP 200, но ответ не декодируется как изображение"
+                                    + (contentType == null ? "" : " (" + contentType + ")");
+                        } else {
+                            outcome = "OK " + bitmap.getWidth() + "x" + bitmap.getHeight()
+                                    + (contentType == null ? "" : ", " + contentType);
                         }
-                    });
+                    }
                 }
-            } catch (Exception ignored) {
-                // Keep the neutral placeholder if the TV icon endpoint is unavailable.
+            } catch (Exception e) {
+                outcome = e.getClass().getSimpleName() + ": "
+                        + (e.getMessage() == null ? "без описания" : e.getMessage());
             } finally {
                 if (stream != null) try { stream.close(); } catch (Exception ignored) { }
                 if (connection != null) connection.disconnect();
             }
+            final Bitmap loadedBitmap = bitmap;
+            final String result = outcome;
+            runOnUiThread(() -> {
+                if (loadedBitmap != null && !isFinishing()
+                        && target.getParent() != null
+                        && iconUrl.equals(target.getTag())) {
+                    target.setImageBitmap(loadedBitmap);
+                }
+                recordIconResult(iconUrl, result);
+            });
         }, "Marfa-TV-App-Icon").start();
+    }
+
+    private void recordIconResult(String iconUrl, String outcome) {
+        runOnUiThread(() -> {
+            if ("OK".equals(outcome) || (outcome != null && outcome.startsWith("OK "))) {
+                iconsLoaded++;
+            } else {
+                iconsFailed++;
+            }
+            String shortUrl = iconUrl == null ? "(без URL)" : iconUrl;
+            if (shortUrl.length() > 220) shortUrl = shortUrl.substring(0, 220) + "…";
+            lastReport += "\\nЗначок: " + shortUrl + "\\nРезультат: " + outcome + "\\n";
+            status.setText("Значки: " + iconsLoaded + " загружено, "
+                    + iconsFailed + " не загружено");
+        });
     }
 
     private View emptyState(String title, String subtitle) {
