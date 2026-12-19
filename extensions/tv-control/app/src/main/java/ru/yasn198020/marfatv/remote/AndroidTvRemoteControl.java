@@ -75,6 +75,7 @@ public final class AndroidTvRemoteControl implements Closeable {
     private static final int FIELD_PING_RESPONSE = 9;
     private static final int FIELD_KEY_INJECT = 10;
     private static final int FIELD_POWER_STATE = 40;
+    private static final int FIELD_APP_LINK_LAUNCH_REQUEST = 90;
     private static final int FIELD_VOLUME_INFO = 50;
 
     private final String host;
@@ -152,6 +153,23 @@ public final class AndroidTvRemoteControl implements Closeable {
         AndroidTvRemoteProto.Writer key = new AndroidTvRemoteProto.Writer()
                 .varint(1, keyCode).varint(2, 3);
         write(new AndroidTvRemoteProto.Writer().message(FIELD_KEY_INJECT, key).toByteArray());
+    }
+
+    /**
+     * Requests an app launch using Android TV Remote v2 APP_LINK.
+     * The TV may ignore unsupported links; successful socket write is not launch confirmation.
+     */
+    public void sendAppLink(String appLink) throws IOException {
+        if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
+        if (appLink == null || appLink.trim().isEmpty()
+                || appLink.length() > 2048
+                || !appLink.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) {
+            throw new IllegalArgumentException("Некорректная ссылка приложения");
+        }
+        AndroidTvRemoteProto.Writer request = new AndroidTvRemoteProto.Writer()
+                .string(1, appLink.trim());
+        write(new AndroidTvRemoteProto.Writer()
+                .message(FIELD_APP_LINK_LAUNCH_REQUEST, request).toByteArray());
     }
 
     private byte[] pingResponse(long value) {
