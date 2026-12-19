@@ -149,6 +149,35 @@ public final class AppsActivity extends Activity {
         status.setPadding(0, dp(8), 0, dp(8));
         root.addView(status);
 
+        Button diagnose = actionButton("Диагностика значков и портов", false);
+        diagnose.setOnClickListener(v -> {
+            if (allApps.isEmpty()) {
+                Toast.makeText(this, "Сначала загрузите список приложений", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            diagnose.setEnabled(false);
+            progress.setVisibility(View.VISIBLE);
+            status.setText("Проверяю динамические адреса телевизора…");
+            new Thread(() -> {
+                String diagnostic = ru.yasn198020.marfatv.remote.MagiConnectIconDiagnostics
+                        .run(host, new ArrayList<>(allApps));
+                runOnUiThread(() -> {
+                    lastReport += "\\n\\n========== ДИАГНОСТИКА ДИНАМИЧЕСКИХ РЕСУРСОВ ==========\\n";
+                    lastReport += diagnostic;
+                    progress.setVisibility(View.GONE);
+                    diagnose.setEnabled(true);
+                    status.setText("Диагностика завершена. Отчёт можно скопировать.");
+                    new AlertDialog.Builder(this)
+                            .setTitle("Диагностика MagiConnect")
+                            .setMessage(diagnostic)
+                            .setPositiveButton("Закрыть", null)
+                            .show();
+                });
+            }, "Marfa-TV-Icon-Diagnostics").start();
+        });
+        root.addView(diagnose, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
+
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(false);
         list = new LinearLayout(this);
