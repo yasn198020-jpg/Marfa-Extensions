@@ -387,11 +387,11 @@ public final class AppsActivity extends Activity {
             OutputStream output = socket.getOutputStream();
             String path = url.getFile();
             if (path == null || path.isEmpty()) path = "/";
-            String request = "GET " + path + " HTTP/1.1\\r\\n"
-                    + "Host: " + url.getHost() + ":" + port + "\\r\\n"
-                    + "Accept: image/png,image/*,*/*\\r\\n"
-                    + "Connection: close\\r\\n"
-                    + "User-Agent: Marfa-TV-Control/1.0\\r\\n\\r\\n";
+            String request = "GET " + path + " HTTP/1.1\r\n"
+                    + "Host: " + url.getHost() + ":" + port + "\r\n"
+                    + "Accept: image/png,image/*,*/*\r\n"
+                    + "Connection: close\r\n"
+                    + "User-Agent: Marfa-TV-Control/1.0\r\n\r\n";
             output.write(request.getBytes("US-ASCII"));
             output.flush();
 
@@ -435,8 +435,8 @@ public final class AppsActivity extends Activity {
         ByteArrayOutputStream line = new ByteArrayOutputStream();
         int value;
         while ((value = input.read()) != -1) {
-            if (value == '\\n') break;
-            if (value != '\\r') line.write(value);
+            if (value == '\n') break;
+            if (value != '\r') line.write(value);
             if (line.size() > 8192) throw new IOException("Слишком длинный HTTP-заголовок");
         }
         if (value == -1 && line.size() == 0) return null;
