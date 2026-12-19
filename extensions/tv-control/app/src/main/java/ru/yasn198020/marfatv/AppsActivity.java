@@ -66,9 +66,6 @@ public final class AppsActivity extends Activity {
     // TCL exposes one short-lived HTTP endpoint for all resources; never fetch icons concurrently.
     private final ExecutorService iconExecutor = Executors.newSingleThreadExecutor();
     private final Map<String, Bitmap> iconBitmapCache = new ConcurrentHashMap<>();
-    private final Object iconRefreshLock = new Object();
-    private volatile boolean iconRefreshAttempted;
-    private volatile Map<String, String> refreshedIconUrls = new HashMap<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -210,10 +207,6 @@ public final class AppsActivity extends Activity {
     private void loadApps() {
         if (host == null || host.trim().isEmpty()) return;
         synchronized (iconPortProbeResults) { iconPortProbeResults.clear(); }
-        synchronized (iconRefreshLock) {
-            iconRefreshAttempted = false;
-            refreshedIconUrls = new HashMap<>();
-        }
         refresh.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         status.setText("Связываюсь с телевизором и запрашиваю список…");
@@ -362,8 +355,7 @@ public final class AppsActivity extends Activity {
 
         // A single worker prevents 17 simultaneous sockets to the TV's temporary HTTP server.
         iconExecutor.execute(() -> {
-            String currentUrl = refreshedIconUrls.containsKey(packageName)
-                    ? refreshedIconUrls.get(packageName) : iconUrl;
+            String currentUrl = iconUrl;
             Bitmap cached = iconBitmapCache.get(currentUrl);
             if (cached != null) {
                 runOnUiThread(() -> {
@@ -376,14 +368,16 @@ public final class AppsActivity extends Activity {
             Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
 
             if (bitmap == null) {
-                Map<String, String> fresh = refreshIconCatalogOnce();
-                String freshUrl = fresh.get(packageName);
-                if (freshUrl != null && !freshUrl.trim().isEmpty()) {
+                // TCL's temporary icon HTTP endpoint can disappear after serving a request.
+                // Refresh immediately instead of wasting time retrying the stale port.
+                String freshUrl = refreshIconUrlForPackage(packageName);
+                if (freshUrl != null && !freshUrl.trim().isEmpty()
+                        && !freshUrl.equals(currentUrl)) {
                     currentUrl = freshUrl;
-                    trace.append("; повтор после нового 223>>GET");
+                    trace.append("; новый URL после немедленного 223>>GET");
                     bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
                 } else {
-                    trace.append("; новый URL для пакета не получен");
+                    trace.append("; свежий URL для пакета не получен или не изменился");
                 }
             }
 
@@ -411,15 +405,7 @@ public final class AppsActivity extends Activity {
             trace.append("; URL пустой");
             return null;
         }
-        for (int attempt = 1; attempt <= 2; attempt++) {
-            if (attempt > 1) {
-                try { Thread.sleep(450); }
-                catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    trace.append("; ожидание прервано");
-                    return null;
-                }
-            }
+        for (int attempt = 1; attempt <= 1; attempt++) {
             try {
                 URL url = new URL(iconUrl.trim());
                 String expectedHost = host == null ? "" : host.trim();
@@ -454,27 +440,22 @@ public final class AppsActivity extends Activity {
         return null;
     }
 
-    private Map<String, String> refreshIconCatalogOnce() {
-        synchronized (iconRefreshLock) {
-            if (iconRefreshAttempted) return refreshedIconUrls;
-            iconRefreshAttempted = true;
-            MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
-            Map<String, String> urls = new HashMap<>();
-            if (fresh.success) {
-                for (MagiConnectAppsClient.App app : fresh.apps) {
-                    if (app != null && app.packageName != null
-                            && app.iconUrl != null && !app.iconUrl.trim().isEmpty()) {
-                        urls.put(app.packageName, app.iconUrl);
-                    }
+    private String refreshIconUrlForPackage(String packageName) {
+        MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
+        String freshUrl = null;
+        if (fresh.success) {
+            for (MagiConnectAppsClient.App app : fresh.apps) {
+                if (app != null && packageName.equals(app.packageName)) {
+                    freshUrl = app.iconUrl;
+                    break;
                 }
             }
-            refreshedIconUrls = urls;
-            final int count = urls.size();
-            runOnUiThread(() -> lastReport += "\n\nПовторный 223>>GET для значков: "
-                    + (fresh.success ? "получен новый каталог, URL: " + count : "не удался")
-                    + "\n");
-            return refreshedIconUrls;
         }
+        final String reportUrl = freshUrl;
+        runOnUiThread(() -> lastReport += "\nОбновление 223>>GET для " + packageName
+                + ": " + (fresh.success ? (reportUrl == null ? "URL не найден" : reportUrl)
+                : "ошибка запроса") + "\n");
+        return freshUrl;
     }
 
     private static final class IconHttpResult {
@@ -489,7 +470,7 @@ public final class AppsActivity extends Activity {
         String endpoint = url.getHost() + ":" + port;
         long started = System.currentTimeMillis();
         try (Socket socket = new Socket()) {
-            socket.connect(new InetSocketAddress(url.getHost(), port), 5000);
+            socket.connect(new InetSocketAddress(url.getHost(), port), 1800);
             socket.setSoTimeout(8000);
             String tcp = "TCP ДОСТУПЕН " + endpoint + " ("
                     + (System.currentTimeMillis() - started) + " мс)";
