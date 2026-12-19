@@ -37,10 +37,12 @@ public final class MagiConnectAppsClient {
     public static final class App {
         public final String packageName;
         public final String displayName;
+        public final String iconUrl;
 
-        App(String packageName, String displayName) {
+        App(String packageName, String displayName, String iconUrl) {
             this.packageName = packageName;
             this.displayName = displayName;
+            this.iconUrl = iconUrl;
         }
     }
 
@@ -140,9 +142,10 @@ public final class MagiConnectAppsClient {
                 String[] fields = entry.split("::", -1);
                 String packageName = fields.length > 0 ? fields[0].trim() : "";
                 String displayName = fields.length > 1 ? fields[1].trim() : "";
+                String iconUrl = fields.length > 2 ? fields[2].trim() : "";
                 if (packageName.isEmpty()) continue;
                 if (displayName.isEmpty()) displayName = packageName;
-                apps.add(new App(packageName, displayName));
+                apps.add(new App(packageName, displayName, iconUrl));
             }
 
             report.append("5. Список приложений: получен\n");
