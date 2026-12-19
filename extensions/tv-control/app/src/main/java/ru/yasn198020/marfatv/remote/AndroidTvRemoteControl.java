@@ -83,6 +83,7 @@ public final class AndroidTvRemoteControl implements Closeable {
     private final Listener listener;
     private volatile boolean connected;
     private volatile boolean closed;
+    private volatile int negotiatedFeatures;
     private SSLSocket socket;
     private final Object writeLock = new Object();
 
@@ -116,13 +117,18 @@ public final class AndroidTvRemoteControl implements Closeable {
             AndroidTvRemoteProto.Message message =
                     AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
             if (message.has(FIELD_CONFIGURE)) {
+                // Negotiate only capabilities the TV itself advertises. Sending APP_LINK
+                // without support can make some vendor implementations close the channel.
+                AndroidTvRemoteProto.Message config = message.message(FIELD_CONFIGURE);
+                int tvFeatures = (int) config.number(1, 0);
+                negotiatedFeatures = FEATURES & tvFeatures;
                 AndroidTvRemoteProto.Writer deviceInfo = new AndroidTvRemoteProto.Writer()
                         .varint(3, 1).string(4, "1").string(5, "atvremote").string(6, "1.0.0");
                 AndroidTvRemoteProto.Writer configure = new AndroidTvRemoteProto.Writer()
-                        .varint(1, FEATURES).message(2, deviceInfo);
+                        .varint(1, negotiatedFeatures).message(2, deviceInfo);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_CONFIGURE, configure).toByteArray());
             } else if (message.has(FIELD_SET_ACTIVE)) {
-                AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, FEATURES);
+                AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, negotiatedFeatures);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_SET_ACTIVE, active).toByteArray());
                 // The TV's SET_ACTIVE acknowledgement completes the handshake.
                 ready = true;
@@ -148,6 +154,10 @@ public final class AndroidTvRemoteControl implements Closeable {
 
     public boolean isConnected() { return connected && socket != null && !socket.isClosed(); }
 
+    public boolean supportsAppLinks() {
+        return (negotiatedFeatures & 512) != 0;
+    }
+
     public void sendKey(int keyCode) throws IOException {
         if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
         AndroidTvRemoteProto.Writer key = new AndroidTvRemoteProto.Writer()
@@ -161,6 +171,9 @@ public final class AndroidTvRemoteControl implements Closeable {
      */
     public void sendAppLink(String appLink) throws IOException {
         if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
+        if (!supportsAppLinks()) {
+            throw new IOException("Телевизор не объявил поддержку APP_LINK; команда не отправлена");
+        }
         if (appLink == null || appLink.trim().isEmpty()
                 || appLink.length() > 2048
                 || !appLink.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) {
