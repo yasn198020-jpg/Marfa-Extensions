@@ -399,9 +399,9 @@ public class MainActivity extends Activity {
                 }).setNegativeButton("Закрыть", null).show();
     }
     private boolean shouldShowAdbPairing(DiscoveredDevice device) {
-        // Keep ADB status visible for Android TV devices even when the
-        // temporary pairing service has not yet been discovered by mDNS.
-        return hasAdbPairingService(device) || hasAndroidTvRemote(device);
+        // Do not advertise ADB pairing on devices that do not publish its
+        // pairing service. Keep the ADB path available for compatible TVs.
+        return hasAdbPairingService(device);
     }
 
     private boolean hasAdbPairingService(DiscoveredDevice device) {
