@@ -243,12 +243,12 @@ public final class MagiConnectAppsClient {
      */
     public static LaunchResult sendBack(String host) {
         StringBuilder report = new StringBuilder();
-        report.append("TCL MagiConnect — закрытие текущего приложения\\n");
-        report.append("Телевизор: ").append(host == null ? "не указан" : host).append("\\n");
+        report.append("TCL MagiConnect — закрытие текущего приложения\n");
+        report.append("Телевизор: ").append(host == null ? "не указан" : host).append("\n");
         boolean commandSent = false;
         long started = System.currentTimeMillis();
         if (host == null || host.trim().isEmpty()) {
-            report.append("Ошибка: не указан IP-адрес телевизора.\\n");
+            report.append("Ошибка: не указан IP-адрес телевизора.\n");
             return new LaunchResult(false, report.toString());
         }
 
@@ -262,7 +262,7 @@ public final class MagiConnectAppsClient {
             String identify = "159>>Marfa TV Control>>1>>" + clientId + ">>1";
             writeFrame(output, identify.getBytes(StandardCharsets.UTF_8));
             String identity = new String(readFrame(input), StandardCharsets.UTF_8)
-                    .replace("\\u0000", "").trim();
+                    .replace("\u0000", "").trim();
             String[] identityFields = identity.split(">>", -1);
             if (identityFields.length < 1 || !"159".equals(identityFields[0])) {
                 throw new IOException("Неожиданный ответ идентификации: " + limit(identity, 300));
@@ -287,18 +287,18 @@ public final class MagiConnectAppsClient {
             writeFrame(output, request);
             commandSent = true;
             report.append("Команда BACK (149>>16) отправлена");
-            report.append(algorithm == 1 ? " (AES-CBC).\\n" : ".\\n");
+            report.append(algorithm == 1 ? " (AES-CBC).\n" : ".\n");
             report.append("Это одно нажатие «Назад» для приложения на переднем плане. ");
             report.append("Если телевизор покажет запрос подтверждения или приложение не выйдет, ");
-            report.append("может потребоваться ещё одно нажатие. Принудительная остановка процесса не выполняется.\\n");
+            report.append("может потребоваться ещё одно нажатие. Принудительная остановка процесса не выполняется.\n");
         } catch (Exception e) {
             report.append(commandSent
-                    ? "Команда отправлена, но завершить операцию подтверждением не удалось.\\n"
-                    : "Команда не отправлена.\\n");
+                    ? "Команда отправлена, но завершить операцию подтверждением не удалось.\n"
+                    : "Команда не отправлена.\n");
             report.append("Ошибка: ").append(e.getClass().getSimpleName()).append(": ")
-                    .append(e.getMessage() == null ? "" : e.getMessage()).append("\\n");
+                    .append(e.getMessage() == null ? "" : e.getMessage()).append("\n");
         }
-        report.append("Время операции: ").append(System.currentTimeMillis() - started).append(" мс\\n");
+        report.append("Время операции: ").append(System.currentTimeMillis() - started).append(" мс\n");
         return new LaunchResult(commandSent, report.toString());
     }
 
