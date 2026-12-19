@@ -41,6 +41,7 @@ import ru.yasn198020.marfatv.adb.AdbPairingClient;
 import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteControl;
 import ru.yasn198020.marfatv.remote.MagiConnectProbe;
+import ru.yasn198020.marfatv.remote.MagiConnectAppsClient;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -248,6 +249,31 @@ public class MainActivity extends Activity {
                     }, "Marfa-MagiConnect-Probe").start();
                 });
                 card.addView(magiCheck);
+
+                Button appsButton = new Button(this);
+                appsButton.setText("Получить список приложений TCL");
+                appsButton.setOnClickListener(v -> {
+                    appsButton.setEnabled(false);
+                    appsButton.setText("Запрашиваю список приложений…");
+                    final TextView appsReport = new TextView(MainActivity.this);
+                    appsReport.setText("Подключаюсь к MagiConnect и запрашиваю каталог приложений (223>>GET)…");
+                    appsReport.setTextSize(14);
+                    appsReport.setTextColor(0xff263746);
+                    card.addView(appsReport);
+                    addCopyButton(card, appsReport, "Копировать список приложений");
+                    new Thread(() -> {
+                        final MagiConnectAppsClient.Result result =
+                                MagiConnectAppsClient.fetch(device.ipAddress);
+                        runOnUiThread(() -> {
+                            appsReport.setText(result.report);
+                            appsButton.setEnabled(true);
+                            appsButton.setText(result.success
+                                    ? "Обновить список приложений TCL"
+                                    : "Повторить получение списка приложений TCL");
+                        });
+                    }, "Marfa-MagiConnect-Apps").start();
+                });
+                card.addView(appsButton);
             }
 
             if (shouldShowAdbPairing(device)) {
