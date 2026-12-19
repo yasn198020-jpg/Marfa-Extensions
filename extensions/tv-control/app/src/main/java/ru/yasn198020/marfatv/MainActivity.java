@@ -260,12 +260,20 @@ public class MainActivity extends Activity {
                     appsReport.setTextSize(14);
                     appsReport.setTextColor(0xff263746);
                     card.addView(appsReport);
-                    addCopyButton(card, appsReport, "Копировать список приложений");
+                    addCopyButton(card, appsReport, "Копировать список приложений и отчёт запуска");
+                    final LinearLayout appsListContainer = new LinearLayout(MainActivity.this);
+                    appsListContainer.setOrientation(LinearLayout.VERTICAL);
+                    card.addView(appsListContainer);
                     new Thread(() -> {
                         final MagiConnectAppsClient.Result result =
                                 MagiConnectAppsClient.fetch(device.ipAddress);
                         runOnUiThread(() -> {
                             appsReport.setText(result.report);
+                            appsListContainer.removeAllViews();
+                            if (result.success) {
+                                addMagiConnectAppRows(device.ipAddress, result.apps,
+                                        appsListContainer, appsReport);
+                            }
                             appsButton.setEnabled(true);
                             appsButton.setText(result.success
                                     ? "Обновить список приложений TCL"
@@ -356,6 +364,70 @@ public class MainActivity extends Activity {
         refreshRemotePanel();
     }
 
+
+    private void addMagiConnectAppRows(final String host,
+            List<MagiConnectAppsClient.App> apps,
+            LinearLayout container, final TextView reportView) {
+        TextView heading = new TextView(this);
+        heading.setText("Приложения телевизора — нажмите «Запустить»");
+        heading.setTextSize(16);
+        heading.setTextColor(0xff17212b);
+        heading.setPadding(0, 14, 0, 6);
+        container.addView(heading);
+
+        for (final MagiConnectAppsClient.App app : apps) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, 5, 0, 5);
+
+            LinearLayout labels = new LinearLayout(this);
+            labels.setOrientation(LinearLayout.VERTICAL);
+            TextView name = new TextView(this);
+            name.setText(app.displayName);
+            name.setTextSize(15);
+            name.setTextColor(0xff17212b);
+            labels.addView(name);
+            TextView packageId = new TextView(this);
+            packageId.setText(app.packageName);
+            packageId.setTextSize(11);
+            packageId.setTextColor(0xff647487);
+            labels.addView(packageId);
+            row.addView(labels, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+            final TextView launchStatus = new TextView(this);
+            launchStatus.setText("");
+            launchStatus.setTextSize(11);
+            launchStatus.setTextColor(0xff536273);
+
+            Button launch = new Button(this);
+            launch.setText("Запустить");
+            launch.setOnClickListener(v -> {
+                launch.setEnabled(false);
+                launchStatus.setText("Отправка команды…");
+                new Thread(() -> {
+                    final MagiConnectAppsClient.LaunchResult result =
+                            MagiConnectAppsClient.launch(host, app.packageName);
+                    runOnUiThread(() -> {
+                        launch.setEnabled(true);
+                        launchStatus.setText(result.commandSent
+                                ? "Команда отправлена; проверьте ТВ"
+                                : "Не удалось отправить");
+                        CharSequence previous = reportView.getText();
+                        reportView.setText(previous + "\\n\\n" + result.report);
+                    });
+                }, "Marfa-MagiConnect-Launch").start();
+            });
+            row.addView(launch);
+            container.addView(row);
+            container.addView(launchStatus);
+            View separator = new View(this);
+            separator.setBackgroundColor(0xffd8dee5);
+            container.addView(separator, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 1));
+        }
+    }
 
     private void startAndroidTvPairing(final DiscoveredDevice device, final Button button) {
         new Thread(new Runnable() {
