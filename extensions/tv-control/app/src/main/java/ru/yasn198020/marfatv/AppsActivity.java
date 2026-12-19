@@ -365,7 +365,7 @@ public final class AppsActivity extends Activity {
                 return;
             }
             StringBuilder trace = new StringBuilder();
-            Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
+            Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace, 1);
 
             if (bitmap == null) {
                 // TCL's temporary icon HTTP endpoint can disappear after serving a request.
@@ -375,7 +375,7 @@ public final class AppsActivity extends Activity {
                         && !freshUrl.equals(currentUrl)) {
                     currentUrl = freshUrl;
                     trace.append("; новый URL после немедленного 223>>GET");
-                    bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
+                    bitmap = downloadIconWithRetries(packageName, currentUrl, trace, 3);
                 } else {
                     trace.append("; свежий URL для пакета не получен или не изменился");
                 }
@@ -400,12 +400,24 @@ public final class AppsActivity extends Activity {
     }
 
     private Bitmap downloadIconWithRetries(String packageName, String iconUrl,
-                                           StringBuilder trace) {
+                                           StringBuilder trace, int maxAttempts) {
         if (iconUrl == null || iconUrl.trim().isEmpty()) {
             trace.append("; URL пустой");
             return null;
         }
-        for (int attempt = 1; attempt <= 1; attempt++) {
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            if (attempt > 1) {
+                // Give TCL's temporary HTTP server a moment to finish opening the fresh endpoint.
+                try {
+                    Thread.sleep(300L);
+                    trace.append("; повторная попытка ").append(attempt)
+                            .append(" после паузы 300 мс");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    trace.append("; повторы прерваны");
+                    return null;
+                }
+            }
             try {
                 URL url = new URL(iconUrl.trim());
                 String expectedHost = host == null ? "" : host.trim();
