@@ -440,6 +440,27 @@ public class MainActivity extends Activity {
                 }, "Marfa-MagiConnect-Launch").start();
             });
             row.addView(launch);
+
+            Button close = new Button(this);
+            close.setText("Закрыть");
+            close.setOnClickListener(v -> {
+                close.setEnabled(false);
+                launchStatus.setText("Отправка команды «Назад» для текущего приложения…");
+                new Thread(() -> {
+                    final MagiConnectAppsClient.LaunchResult result =
+                            MagiConnectAppsClient.sendBack(host);
+                    runOnUiThread(() -> {
+                        close.setEnabled(true);
+                        launchStatus.setText(result.commandSent
+                                ? "Команда «Назад» отправлена; проверьте экран ТВ"
+                                : "Не удалось отправить команду закрытия");
+                        CharSequence previous = reportView.getText();
+                        reportView.setText(previous + "\\n\\n" + result.report);
+                    });
+                }, "Marfa-MagiConnect-Close").start();
+            });
+            row.addView(close);
+
             container.addView(row);
             container.addView(launchStatus);
             View separator = new View(this);
