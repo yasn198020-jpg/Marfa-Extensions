@@ -66,6 +66,8 @@ public final class AppsActivity extends Activity {
     // TCL exposes one short-lived HTTP endpoint for all resources; never fetch icons concurrently.
     private final ExecutorService iconExecutor = Executors.newSingleThreadExecutor();
     private final Map<String, Bitmap> iconBitmapCache = new ConcurrentHashMap<>();
+    private final Map<String, String> iconUrlsByPackage = new HashMap<>();
+    private final java.util.Set<String> attemptedIconPackages = new java.util.HashSet<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -213,8 +215,29 @@ public final class AppsActivity extends Activity {
         count.setText("Загрузка");
         new Thread(() -> {
             final MagiConnectAppsClient.Result result = MagiConnectAppsClient.fetch(host);
+            final MagiConnectAppsClient.Result iconCatalog =
+                    result.success ? MagiConnectAppsClient.fetch(host) : null;
+            synchronized (iconUrlsByPackage) {
+                iconUrlsByPackage.clear();
+                attemptedIconPackages.clear();
+                if (iconCatalog != null && iconCatalog.success) {
+                    for (MagiConnectAppsClient.App iconApp : iconCatalog.apps) {
+                        if (iconApp != null && iconApp.packageName != null
+                                && iconApp.iconUrl != null && !iconApp.iconUrl.trim().isEmpty()) {
+                            iconUrlsByPackage.put(iconApp.packageName, iconApp.iconUrl);
+                        }
+                    }
+                }
+            }
             runOnUiThread(() -> {
                 lastReport = result.report;
+                if (iconCatalog != null) {
+                    lastReport += "\n\nОбновление каталога значков одним запросом 223>>GET: "
+                            + (iconCatalog.success
+                                ? iconUrlsByPackage.size() + " адресов получено; загрузка будет идти последовательно с одного временного порта."
+                                : "не удалось обновить адреса; используются URL первого ответа.")
+                            + "\n";
+                }
                 iconsLoaded = 0;
                 iconsFailed = 0;
                 refresh.setEnabled(true);
@@ -353,9 +376,15 @@ public final class AppsActivity extends Activity {
             return;
         }
 
-        // A single worker prevents 17 simultaneous sockets to the TV's temporary HTTP server.
+        // Use the fresh URL set from one catalogue response; all icons share its temporary port.
+        final String batchUrl;
+        synchronized (iconUrlsByPackage) {
+            String freshUrl = iconUrlsByPackage.get(packageName);
+            batchUrl = freshUrl == null || freshUrl.trim().isEmpty() ? iconUrl : freshUrl;
+            if (!attemptedIconPackages.add(packageName)) return;
+        }
         iconExecutor.execute(() -> {
-            String currentUrl = iconUrl;
+            String currentUrl = batchUrl;
             Bitmap cached = iconBitmapCache.get(currentUrl);
             if (cached != null) {
                 runOnUiThread(() -> {
@@ -366,19 +395,8 @@ public final class AppsActivity extends Activity {
             }
             StringBuilder trace = new StringBuilder();
             Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace, 1);
-
             if (bitmap == null) {
-                // TCL's temporary icon HTTP endpoint can disappear after serving a request.
-                // Refresh immediately instead of wasting time retrying the stale port.
-                String freshUrl = refreshIconUrlForPackage(packageName);
-                if (freshUrl != null && !freshUrl.trim().isEmpty()
-                        && !freshUrl.equals(currentUrl)) {
-                    currentUrl = freshUrl;
-                    trace.append("; новый URL после немедленного 223>>GET");
-                    bitmap = downloadIconWithRetries(packageName, currentUrl, trace, 3);
-                } else {
-                    trace.append("; свежий URL для пакета не получен или не изменился");
-                }
+                trace.append("; без индивидуального 223>>GET: используется общий URL каталога");
             }
 
             if (bitmap != null) iconBitmapCache.put(currentUrl, bitmap);
@@ -450,24 +468,6 @@ public final class AppsActivity extends Activity {
             }
         }
         return null;
-    }
-
-    private String refreshIconUrlForPackage(String packageName) {
-        MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
-        String freshUrl = null;
-        if (fresh.success) {
-            for (MagiConnectAppsClient.App app : fresh.apps) {
-                if (app != null && packageName.equals(app.packageName)) {
-                    freshUrl = app.iconUrl;
-                    break;
-                }
-            }
-        }
-        final String reportUrl = freshUrl;
-        runOnUiThread(() -> lastReport += "\nОбновление 223>>GET для " + packageName
-                + ": " + (fresh.success ? (reportUrl == null ? "URL не найден" : reportUrl)
-                : "ошибка запроса") + "\n");
-        return freshUrl;
     }
 
     private static final class IconHttpResult {
