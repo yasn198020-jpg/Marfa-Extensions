@@ -784,6 +784,7 @@ public class MainActivity extends Activity {
         boolean remotePaired = getSharedPreferences("android_tv_remote", MODE_PRIVATE)
                 .getBoolean("paired_" + saved.ip, false);
         if (!remotePaired) {
+            if (!isTclSavedTv(saved)) return;
             remotePanel = new LinearLayout(this);
             remotePanel.setOrientation(LinearLayout.VERTICAL);
             remotePanel.setPadding(dp(18), dp(16), dp(18), dp(16));
@@ -869,6 +870,15 @@ public class MainActivity extends Activity {
         target.setTextColor(muted);
         target.setPadding(dp(58), dp(2), 0, dp(14));
         remotePanel.addView(target);
+        if (isTclSavedTv(saved)) {
+            Button openApps = createRemoteButton("Приложения  →", true);
+            openApps.setOnClickListener(v ->
+                    startActivity(new Intent(MainActivity.this, AppsActivity.class)));
+            LinearLayout.LayoutParams appsLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            appsLp.bottomMargin = dp(14);
+            remotePanel.addView(openApps, appsLp);
+        }
 
         final TextView connectionStatus = new TextView(this);
         connectionStatus.setText("●   Не подключено");
@@ -1042,6 +1052,15 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         panelLp.topMargin = dp(14);
         resultsContainer.addView(remotePanel, panelLp);
+    }
+
+    private boolean isTclSavedTv(SelectedTvStore.SavedTv tv) {
+        if (tv == null) return false;
+        String metadata = ((tv.name == null ? "" : tv.name) + " "
+                + (tv.manufacturer == null ? "" : tv.manufacturer) + " "
+                + (tv.model == null ? "" : tv.model)).toLowerCase(java.util.Locale.US);
+        return metadata.contains("tcl") || metadata.contains("beyondtv")
+                || metadata.contains("r851t02") || metadata.contains("592143970");
     }
 
     private int dp(float value) {
