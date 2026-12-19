@@ -683,6 +683,19 @@ public class MainActivity extends Activity {
         });
         remotePanel.addView(connect);
 
+        TextView appsHeading = new TextView(this);
+        appsHeading.setText("ЗАПУСК ПРИЛОЖЕНИЙ • ТЕСТ");
+        appsHeading.setTextSize(15);
+        appsHeading.setTextColor(0xff17212b);
+        appsHeading.setPadding(0, 12, 0, 2);
+        remotePanel.addView(appsHeading);
+
+        Button launchYoutube = new Button(this);
+        launchYoutube.setText("Запустить YouTube");
+        launchYoutube.setOnClickListener(v ->
+                sendRemoteAppLink("market://launch?id=com.google.android.youtube.tv"));
+        remotePanel.addView(launchYoutube);
+
         // Основные кнопки остаются постоянно видимыми.
         addRemoteRow(remotePanel,
                 new String[]{"⏻", "Назад", "Домой"},
@@ -775,6 +788,35 @@ public class MainActivity extends Activity {
             row.addView(button, lp);
         }
         parent.addView(row);
+    }
+
+    private void sendRemoteAppLink(final String appLink) {
+        final AndroidTvRemoteControl client = remoteControl;
+        if (client == null || !client.isConnected()) {
+            Toast.makeText(this, "Сначала подключите пульт к телевизору", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            remoteCommandExecutor.execute(new Runnable() {
+                @Override public void run() {
+                    try {
+                        client.sendAppLink(appLink);
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                "Команда запуска YouTube отправлена. Проверьте экран телевизора.",
+                                Toast.LENGTH_LONG).show());
+                    } catch (final Exception e) {
+                        final String detail = e.getClass().getSimpleName()
+                                + (e.getMessage() == null ? "" : ": " + e.getMessage());
+                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                "Не удалось отправить запуск приложения: " + detail,
+                                Toast.LENGTH_LONG).show());
+                    }
+                }
+            });
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "Очередь команд недоступна: " + e.getClass().getSimpleName(),
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private void sendRemoteKey(int keyCode) {
