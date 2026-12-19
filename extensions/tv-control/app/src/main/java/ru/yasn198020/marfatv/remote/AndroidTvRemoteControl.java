@@ -89,6 +89,11 @@ public final class AndroidTvRemoteControl implements Closeable {
     private volatile String lastIncomingHex = "нет";
     private volatile String lastDiagnosticError = "нет";
     private volatile String lastAppLink = "не отправлялась";
+    private volatile String lastAppLinkSendStatus = "не отправлялась";
+    private volatile String lastAppLinkPayloadHex = "нет";
+    private volatile long lastAppLinkAttemptTime;
+    private volatile long lastAppLinkWriteTime;
+    private volatile String lastReaderFailure = "нет";
     private volatile long lastDiagnosticTime;
     private SSLSocket socket;
     private final Object writeLock = new Object();
@@ -111,6 +116,11 @@ public final class AndroidTvRemoteControl implements Closeable {
                 + "Возможности согласованы (mask): " + negotiatedFeatures + "\n"
                 + "APP_LINK поддерживается по объявленным возможностям: " + supportsAppLinks() + "\n"
                 + "Последняя команда APP_LINK: " + lastAppLink + "\n"
+                + "APP_LINK: " + lastAppLinkSendStatus + "\n"
+                + "Время попытки APP_LINK (ms): " + lastAppLinkAttemptTime + "\n"
+                + "Время успешной записи APP_LINK (ms): " + lastAppLinkWriteTime + "\n"
+                + "Payload APP_LINK (hex): " + lastAppLinkPayloadHex + "\n"
+                + "Последняя ошибка reader: " + lastReaderFailure + "\n"
                 + "Последнее входящее сообщение: " + lastIncomingMessage + "\n"
                 + "Последний входящий кадр (hex): " + lastIncomingHex + "\n"
                 + "Последняя ошибка: " + lastDiagnosticError + "\n"
@@ -227,21 +237,44 @@ public final class AndroidTvRemoteControl implements Closeable {
      */
     public void sendAppLink(String appLink) throws IOException {
         lastAppLink = appLink == null ? "null" : appLink;
-        diagnostic("Проверка отправки APP_LINK", null);
-        if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
+        lastAppLinkAttemptTime = System.currentTimeMillis();
+        lastAppLinkWriteTime = 0L;
+        lastAppLinkPayloadHex = "не сформирован";
+        lastAppLinkSendStatus = "начата проверка; запись ещё не выполнена";
+        diagnostic("Подготовка APP_LINK", null);
+        if (!isConnected()) {
+            lastAppLinkSendStatus = "не отправлен: пульт не подключён";
+            throw new IOException("Пульт не подключён к телевизору");
+        }
         if (!supportsAppLinks()) {
+            lastAppLinkSendStatus = "не отправлен: ТВ не объявил поддержку APP_LINK";
             throw new IOException("Телевизор не объявил поддержку APP_LINK; команда не отправлена");
         }
         if (appLink == null || appLink.trim().isEmpty()
                 || appLink.length() > 2048
                 || !appLink.matches("^[a-zA-Z][a-zA-Z0-9+.-]*:.*")) {
+            lastAppLinkSendStatus = "не отправлен: некорректная ссылка";
             throw new IllegalArgumentException("Некорректная ссылка приложения");
         }
         AndroidTvRemoteProto.Writer request = new AndroidTvRemoteProto.Writer()
                 .string(1, appLink.trim());
-        write(new AndroidTvRemoteProto.Writer()
-                .message(FIELD_APP_LINK_LAUNCH_REQUEST, request).toByteArray());
-        diagnostic("APP_LINK записан в TLS-сокет; подтверждение запуска от ТВ не получено", null);
+        byte[] payload = new AndroidTvRemoteProto.Writer()
+                .message(FIELD_APP_LINK_LAUNCH_REQUEST, request).toByteArray();
+        lastAppLinkPayloadHex = toHexPreview(payload);
+        lastAppLinkSendStatus = "payload сформирован (" + payload.length
+                + " байт); выполняется запись в TLS-сокет";
+        diagnostic("APP_LINK сформирован; запись в TLS-сокет", null);
+        try {
+            write(payload);
+            lastAppLinkWriteTime = System.currentTimeMillis();
+            lastAppLinkSendStatus = "записан в TLS-сокет; ответ/запуск ТВ не подтверждён";
+            diagnostic("APP_LINK записан в TLS-сокет; ожидаю входящие сообщения", null);
+        } catch (IOException e) {
+            lastAppLinkSendStatus = "ошибка записи: " + e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            diagnostic("Ошибка записи APP_LINK", lastAppLinkSendStatus);
+            throw e;
+        }
     }
 
     private byte[] pingResponse(long value) {
@@ -279,8 +312,10 @@ public final class AndroidTvRemoteControl implements Closeable {
                 }
             }
         } catch (Exception e) {
-            if (e.getMessage() != null) reason = e.getMessage();
-            diagnostic("Ошибка чтения рабочего канала", e.getClass().getSimpleName() + ": " + reason);
+            reason = e.getClass().getSimpleName()
+                    + (e.getMessage() == null ? "" : ": " + e.getMessage());
+            lastReaderFailure = reason;
+            diagnostic("Ошибка чтения рабочего канала", reason);
         } finally {
             boolean wasConnected = connected;
             connected = false;
