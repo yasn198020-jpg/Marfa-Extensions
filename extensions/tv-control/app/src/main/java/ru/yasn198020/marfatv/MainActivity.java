@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private boolean scanActive;
     private LinearLayout remotePanel;
     private AndroidTvRemoteControl remoteControl;
+    private TextView remoteDiagnosticView;
     // Network writes must never run on Android's UI thread; preserve key order.
     private final ExecutorService remoteCommandExecutor = Executors.newSingleThreadExecutor();
     private BroadcastReceiver networkReceiver;
@@ -661,6 +662,14 @@ public class MainActivity extends Activity {
         remotePanel.addView(connectionStatus);
         addCopyButton(remotePanel, connectionStatus, "Копировать статус соединения");
 
+        remoteDiagnosticView = new TextView(this);
+        remoteDiagnosticView.setText("Диагностика Android TV Remote появится после подключения или попытки запуска приложения.");
+        remoteDiagnosticView.setTextSize(12);
+        remoteDiagnosticView.setTextColor(0xff536273);
+        remoteDiagnosticView.setPadding(0, 6, 0, 4);
+        remotePanel.addView(remoteDiagnosticView);
+        addCopyButton(remotePanel, remoteDiagnosticView, "Копировать диагностический отчёт");
+
         Button connect = new Button(this);
         connect.setText("Подключить пульт");
         connect.setOnClickListener(v -> {
@@ -674,6 +683,7 @@ public class MainActivity extends Activity {
                             @Override public void onReady() {
                                 runOnUiThread(() -> {
                                     connectionStatus.setText("Подключено • пульт готов");
+                                    remoteDiagnosticView.setText(clientDiagnosticReport());
                                     connect.setText("Переподключить");
                                     connect.setEnabled(true);
                                 });
@@ -681,6 +691,8 @@ public class MainActivity extends Activity {
                             @Override public void onDisconnected(String reason) {
                                 runOnUiThread(() -> {
                                     connectionStatus.setText("Связь потеряна: " + reason);
+                                    remoteDiagnosticView.setText(remoteControl == null
+                                            ? "Причина: " + reason : remoteControl.getDiagnosticReport());
                                     connect.setText("Подключить снова");
                                     connect.setEnabled(true);
                                 });
@@ -694,6 +706,8 @@ public class MainActivity extends Activity {
                         client.close();
                         runOnUiThread(() -> {
                             connectionStatus.setText("Ошибка подключения: " + e.getMessage());
+                            remoteDiagnosticView.setText("Ошибка подключения: " + e.getClass().getSimpleName()
+                                    + ": " + e.getMessage() + "\n\n" + client.getDiagnosticReport());
                             connect.setText("Повторить подключение");
                             connect.setEnabled(true);
                         });
@@ -701,6 +715,8 @@ public class MainActivity extends Activity {
                 }, "Marfa-AndroidTVRemote-Connect").start();
             } catch (Exception e) {
                 connectionStatus.setText("Ошибка: " + e.getMessage());
+                remoteDiagnosticView.setText("Ошибка: " + e.getClass().getSimpleName()
+                        + ": " + e.getMessage() + "\n\n" + (remoteControl == null ? "Клиент не создан" : remoteControl.getDiagnosticReport()));
                 connect.setText("Повторить подключение");
                 connect.setEnabled(true);
             }
@@ -817,6 +833,9 @@ public class MainActivity extends Activity {
     private void sendRemoteAppLink(final String appLink) {
         final AndroidTvRemoteControl client = remoteControl;
         if (client == null || !client.isConnected()) {
+            if (remoteDiagnosticView != null) remoteDiagnosticView.setText(client == null
+                    ? "APP_LINK не отправлен: объект пульта отсутствует."
+                    : client.getDiagnosticReport() + "\nAPP_LINK не отправлен: соединение не активно.");
             Toast.makeText(this, "Сначала подключите пульт к телевизору", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -825,15 +844,22 @@ public class MainActivity extends Activity {
                 @Override public void run() {
                     try {
                         client.sendAppLink(appLink);
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        runOnUiThread(() -> {
+                            if (remoteDiagnosticView != null) remoteDiagnosticView.setText(client.getDiagnosticReport());
+                            Toast.makeText(MainActivity.this,
                                 "Команда запуска YouTube отправлена. Проверьте экран телевизора.",
-                                Toast.LENGTH_LONG).show());
+                                Toast.LENGTH_LONG).show();
+                        });
                     } catch (final Exception e) {
                         final String detail = e.getClass().getSimpleName()
                                 + (e.getMessage() == null ? "" : ": " + e.getMessage());
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                "Не удалось отправить запуск приложения: " + detail,
-                                Toast.LENGTH_LONG).show());
+                        runOnUiThread(() -> {
+                            if (remoteDiagnosticView != null) remoteDiagnosticView.setText(
+                                    "Ошибка отправки APP_LINK: " + detail + "\n\n" + client.getDiagnosticReport());
+                            Toast.makeText(MainActivity.this,
+                                    "Не удалось отправить запуск приложения: " + detail,
+                                    Toast.LENGTH_LONG).show();
+                        });
                     }
                 }
             });
@@ -841,6 +867,11 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Очередь команд недоступна: " + e.getClass().getSimpleName(),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    private String clientDiagnosticReport() {
+        return remoteControl == null ? "Клиент Android TV Remote не создан."
+                : remoteControl.getDiagnosticReport();
     }
 
     private void sendRemoteKey(int keyCode) {
