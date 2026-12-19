@@ -459,9 +459,9 @@ public final class AppsActivity extends Activity {
             }
             refreshedIconUrls = urls;
             final int count = urls.size();
-            runOnUiThread(() -> lastReport += "\\n\\nПовторный 223>>GET для значков: "
+            runOnUiThread(() -> lastReport += "\n\nПовторный 223>>GET для значков: "
                     + (fresh.success ? "получен новый каталог, URL: " + count : "не удался")
-                    + "\\n");
+                    + "\n");
             return refreshedIconUrls;
         }
     }
