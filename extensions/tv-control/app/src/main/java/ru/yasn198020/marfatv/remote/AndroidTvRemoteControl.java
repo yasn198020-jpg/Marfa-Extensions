@@ -106,7 +106,7 @@ public final class AndroidTvRemoteControl implements Closeable {
                 + "Телевизор: " + host + ":" + PORT + "\n"
                 + "Этап: " + diagnosticStage + "\n"
                 + "Подключено: " + isConnected() + "\n"
-                + "TLS: " + (socket != null && socket.isConnected() ? "сокет установлен" : "нет активного сокета") + "\n"
+                + "TLS handshake: " + (tlsHandshakeCompleted ? "успешно завершён" : "не завершён") + "\n"
                 + "Возможности ТВ (mask): " + (tvFeatures < 0 ? "не получены" : String.valueOf(tvFeatures)) + "\n"
                 + "Возможности согласованы (mask): " + negotiatedFeatures + "\n"
                 + "APP_LINK поддерживается по объявленным возможностям: " + supportsAppLinks() + "\n"
@@ -118,6 +118,7 @@ public final class AndroidTvRemoteControl implements Closeable {
     }
 
     private volatile int tvFeatures = -1;
+    private volatile boolean tlsHandshakeCompleted;
 
     private synchronized void diagnostic(String stage, String error) {
         diagnosticStage = stage;
@@ -158,6 +159,7 @@ public final class AndroidTvRemoteControl implements Closeable {
         socket.setSoTimeout(8000);
         socket.setEnabledProtocols(new String[]{"TLSv1.2"});
         socket.startHandshake();
+        tlsHandshakeCompleted = true;
         diagnostic("TLS handshake завершён", null);
 
         boolean ready = false;
@@ -182,7 +184,7 @@ public final class AndroidTvRemoteControl implements Closeable {
             } else if (message.has(FIELD_SET_ACTIVE)) {
                 AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, negotiatedFeatures);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_SET_ACTIVE, active).toByteArray());
-                diagnostic("SET_ACTIVE отправлен; handshake принят клиентом", null);
+                diagnostic("SET_ACTIVE отправлен; handshake завершён на стороне клиента (ответ ТВ отдельно не подтверждён)", null);
                 // The TV's SET_ACTIVE acknowledgement completes the handshake.
                 ready = true;
             } else if (message.has(FIELD_PING_REQUEST)) {
