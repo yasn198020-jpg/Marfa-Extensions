@@ -152,6 +152,91 @@ public final class MagiConnectAppsClient {
         }
     }
 
+    public static final class LaunchResult {
+        public final boolean commandSent;
+        public final String report;
+
+        LaunchResult(boolean commandSent, String report) {
+            this.commandSent = commandSent;
+            this.report = report;
+        }
+    }
+
+    /**
+     * Sends a MagiConnect OPEN command for one package returned by the TV catalogue.
+     * A successful socket write is not treated as proof that the app actually opened.
+     */
+    public static LaunchResult launch(String host, String packageName) {
+        StringBuilder report = new StringBuilder();
+        report.append("TCL MagiConnect — запуск приложения\\n");
+        report.append("Телевизор: ").append(host == null ? "не указан" : host).append("\\n");
+        report.append("Пакет: ").append(packageName == null ? "не указан" : packageName).append("\\n");
+        boolean commandSent = false;
+        long started = System.currentTimeMillis();
+        if (host == null || host.trim().isEmpty()
+                || packageName == null
+                || !packageName.matches("[A-Za-z0-9_]+(\\\\.[A-Za-z0-9_]+)+")) {
+            report.append("Ошибка: некорректный адрес телевизора или package ID.\\n");
+            return new LaunchResult(false, report.toString());
+        }
+
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, PORT), CONNECT_TIMEOUT_MS);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            DataInputStream input = new DataInputStream(socket.getInputStream());
+            DataOutputStream output = new DataOutputStream(socket.getOutputStream());
+
+            String clientId = UUID.randomUUID().toString().replace("-", "");
+            String identify = "159>>Marfa TV Control>>1>>" + clientId + ">>1";
+            writeFrame(output, identify.getBytes(StandardCharsets.UTF_8));
+            String identity = new String(readFrame(input), StandardCharsets.UTF_8)
+                    .replace("\\u0000", "").trim();
+            String[] identityFields = identity.split(">>", -1);
+            if (identityFields.length < 1 || !"159".equals(identityFields[0])) {
+                throw new IOException("Неожиданный ответ идентификации: " + limit(identity, 300));
+            }
+
+            int algorithm = -1;
+            if (identityFields.length > 6 && !identityFields[6].trim().isEmpty()) {
+                try {
+                    algorithm = Integer.parseInt(identityFields[6].trim());
+                } catch (NumberFormatException e) {
+                    throw new IOException("Неизвестный алгоритм шифрования: "
+                            + identityFields[6], e);
+                }
+            }
+            if (algorithm != -1 && algorithm != 0 && algorithm != 1) {
+                throw new IOException("Алгоритм шифрования не поддерживается: " + algorithm);
+            }
+
+            byte[] request = ("223>>OPEN>>" + packageName).getBytes(StandardCharsets.UTF_8);
+            if (algorithm == 1) request = crypt(Cipher.ENCRYPT_MODE, request);
+            writeFrame(output, request);
+            commandSent = true;
+            report.append("Команда 223>>OPEN отправлена");
+            report.append(algorithm == 1 ? " (AES-CBC).\\n" : ".\\n");
+            try {
+                byte[] responseBytes = readFrame(input);
+                if (algorithm == 1) responseBytes = crypt(Cipher.DECRYPT_MODE, responseBytes);
+                String response = new String(responseBytes, StandardCharsets.UTF_8)
+                        .replace("\\u0000", "").trim();
+                report.append("Ответ телевизора: ").append(limit(response, 700)).append("\\n");
+                report.append("Ответ получен; фактическое открытие приложения нужно проверить на экране ТВ.\\n");
+            } catch (java.net.SocketTimeoutException timeout) {
+                report.append("Ответ телевизора не получен за ")
+                        .append(READ_TIMEOUT_MS).append(" мс. Команда отправлена, запуск не подтверждён.\\n");
+            }
+        } catch (Exception e) {
+            report.append(commandSent
+                    ? "Команда была отправлена, но получить подтверждение не удалось.\\n"
+                    : "Команда не отправлена.\\n");
+            report.append("Ошибка: ").append(e.getClass().getSimpleName()).append(": ")
+                    .append(e.getMessage() == null ? "" : e.getMessage()).append("\\n");
+        }
+        report.append("Время операции: ").append(System.currentTimeMillis() - started).append(" мс\\n");
+        return new LaunchResult(commandSent, report.toString());
+    }
+
     private static void writeFrame(DataOutputStream output, byte[] payload) throws IOException {
         if (payload == null || payload.length < 1 || payload.length > MAX_FRAME) {
             throw new IOException("Некорректный размер исходящего кадра");
