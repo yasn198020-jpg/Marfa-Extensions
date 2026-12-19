@@ -84,6 +84,12 @@ public final class AndroidTvRemoteControl implements Closeable {
     private volatile boolean connected;
     private volatile boolean closed;
     private volatile int negotiatedFeatures;
+    private volatile String diagnosticStage = "Создан объект управления";
+    private volatile String lastIncomingMessage = "нет";
+    private volatile String lastIncomingHex = "нет";
+    private volatile String lastDiagnosticError = "нет";
+    private volatile String lastAppLink = "не отправлялась";
+    private volatile long lastDiagnosticTime;
     private SSLSocket socket;
     private final Object writeLock = new Object();
 
@@ -94,8 +100,49 @@ public final class AndroidTvRemoteControl implements Closeable {
         this.identity = AndroidTvRemoteIdentity.loadOrCreate(context);
     }
 
+    /** Returns a copyable diagnostic snapshot without changing the active connection. */
+    public synchronized String getDiagnosticReport() {
+        return "Android TV Remote v2 — диагностический отчёт\n"
+                + "Телевизор: " + host + ":" + PORT + "\n"
+                + "Этап: " + diagnosticStage + "\n"
+                + "Подключено: " + isConnected() + "\n"
+                + "TLS: " + (socket != null && socket.isConnected() ? "сокет установлен" : "нет активного сокета") + "\n"
+                + "Возможности ТВ (mask): " + (tvFeatures < 0 ? "не получены" : String.valueOf(tvFeatures)) + "\n"
+                + "Возможности согласованы (mask): " + negotiatedFeatures + "\n"
+                + "APP_LINK поддерживается по объявленным возможностям: " + supportsAppLinks() + "\n"
+                + "Последняя команда APP_LINK: " + lastAppLink + "\n"
+                + "Последнее входящее сообщение: " + lastIncomingMessage + "\n"
+                + "Последний входящий кадр (hex): " + lastIncomingHex + "\n"
+                + "Последняя ошибка: " + lastDiagnosticError + "\n"
+                + "Время последнего события (ms): " + lastDiagnosticTime + "\n";
+    }
+
+    private volatile int tvFeatures = -1;
+
+    private synchronized void diagnostic(String stage, String error) {
+        diagnosticStage = stage;
+        if (error != null) lastDiagnosticError = error;
+        lastDiagnosticTime = System.currentTimeMillis();
+    }
+
+    private void recordIncoming(String phase, byte[] frame, AndroidTvRemoteProto.Message message) {
+        lastIncomingMessage = phase + ": " + message.describe();
+        lastIncomingHex = toHexPreview(frame);
+        diagnosticStage = phase + " — получено сообщение";
+        lastDiagnosticTime = System.currentTimeMillis();
+    }
+
+    private String toHexPreview(byte[] bytes) {
+        StringBuilder out = new StringBuilder();
+        int limit = Math.min(bytes.length, 96);
+        for (int i = 0; i < limit; i++) out.append(String.format(java.util.Locale.US, "%02X", bytes[i] & 0xff));
+        if (bytes.length > limit) out.append("… (всего ").append(bytes.length).append(" байт)");
+        return out.toString();
+    }
+
     /** Completes the TV-driven Remote v2 handshake and starts the ping reader. */
     public void connect() throws Exception {
+        diagnostic("Подготовка TLS", null);
         KeyManagerFactory kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm());
         kmf.init(identity.keyStore, AndroidTvRemoteIdentity.password());
         X509TrustManager trust = new X509TrustManager() {
@@ -107,29 +154,35 @@ public final class AndroidTvRemoteControl implements Closeable {
         ssl.init(kmf.getKeyManagers(), new X509TrustManager[]{trust}, new SecureRandom());
         socket = (SSLSocket) ssl.getSocketFactory().createSocket();
         socket.connect(new InetSocketAddress(host, PORT), 6000);
+        diagnostic("TCP подключён к порту 6466", null);
         socket.setSoTimeout(8000);
         socket.setEnabledProtocols(new String[]{"TLSv1.2"});
         socket.startHandshake();
+        diagnostic("TLS handshake завершён", null);
 
         boolean ready = false;
         int messages = 0;
         while (!ready && messages++ < 8) {
-            AndroidTvRemoteProto.Message message =
-                    AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
+            byte[] incomingFrame = AndroidTvRemoteProto.readFrame(socket.getInputStream());
+            AndroidTvRemoteProto.Message message = AndroidTvRemoteProto.parse(incomingFrame);
+            recordIncoming("Согласование", incomingFrame, message);
             if (message.has(FIELD_CONFIGURE)) {
                 // Negotiate only capabilities the TV itself advertises. Sending APP_LINK
                 // without support can make some vendor implementations close the channel.
                 AndroidTvRemoteProto.Message config = message.message(FIELD_CONFIGURE);
-                int tvFeatures = (int) config.number(1, 0);
+                tvFeatures = (int) config.number(1, 0);
                 negotiatedFeatures = FEATURES & tvFeatures;
+                diagnostic("Получен CONFIGURE от ТВ; features=" + tvFeatures, null);
                 AndroidTvRemoteProto.Writer deviceInfo = new AndroidTvRemoteProto.Writer()
                         .varint(3, 1).string(4, "1").string(5, "atvremote").string(6, "1.0.0");
                 AndroidTvRemoteProto.Writer configure = new AndroidTvRemoteProto.Writer()
                         .varint(1, negotiatedFeatures).message(2, deviceInfo);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_CONFIGURE, configure).toByteArray());
+                diagnostic("CONFIGURE отправлен; ожидаю SET_ACTIVE", null);
             } else if (message.has(FIELD_SET_ACTIVE)) {
                 AndroidTvRemoteProto.Writer active = new AndroidTvRemoteProto.Writer().varint(1, negotiatedFeatures);
                 write(new AndroidTvRemoteProto.Writer().message(FIELD_SET_ACTIVE, active).toByteArray());
+                diagnostic("SET_ACTIVE отправлен; handshake принят клиентом", null);
                 // The TV's SET_ACTIVE acknowledgement completes the handshake.
                 ready = true;
             } else if (message.has(FIELD_PING_REQUEST)) {
@@ -144,6 +197,7 @@ public final class AndroidTvRemoteControl implements Closeable {
         if (!ready) throw new IOException("Телевизор не завершил запуск канала управления");
         socket.setSoTimeout(0);
         connected = true;
+        diagnostic("Пульт подключён; запущен reader", null);
         if (listener != null) listener.onReady();
         Thread reader = new Thread(new Runnable() {
             @Override public void run() { readLoop(); }
@@ -170,6 +224,8 @@ public final class AndroidTvRemoteControl implements Closeable {
      * The TV may ignore unsupported links; successful socket write is not launch confirmation.
      */
     public void sendAppLink(String appLink) throws IOException {
+        lastAppLink = appLink == null ? "null" : appLink;
+        diagnostic("Проверка отправки APP_LINK", null);
         if (!isConnected()) throw new IOException("Пульт не подключён к телевизору");
         if (!supportsAppLinks()) {
             throw new IOException("Телевизор не объявил поддержку APP_LINK; команда не отправлена");
@@ -183,6 +239,7 @@ public final class AndroidTvRemoteControl implements Closeable {
                 .string(1, appLink.trim());
         write(new AndroidTvRemoteProto.Writer()
                 .message(FIELD_APP_LINK_LAUNCH_REQUEST, request).toByteArray());
+        diagnostic("APP_LINK записан в TLS-сокет; подтверждение запуска от ТВ не получено", null);
     }
 
     private byte[] pingResponse(long value) {
@@ -210,8 +267,9 @@ public final class AndroidTvRemoteControl implements Closeable {
         String reason = "Соединение с телевизором закрыто";
         try {
             while (!closed && socket != null && !socket.isClosed()) {
-                AndroidTvRemoteProto.Message message =
-                        AndroidTvRemoteProto.parse(AndroidTvRemoteProto.readFrame(socket.getInputStream()));
+                byte[] incomingFrame = AndroidTvRemoteProto.readFrame(socket.getInputStream());
+                AndroidTvRemoteProto.Message message = AndroidTvRemoteProto.parse(incomingFrame);
+                recordIncoming("Рабочий канал", incomingFrame, message);
                 if (message.has(FIELD_PING_REQUEST)) {
                     write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
                 } else if (message.has(FIELD_POWER_STATE) || message.has(FIELD_VOLUME_INFO)) {
@@ -220,9 +278,11 @@ public final class AndroidTvRemoteControl implements Closeable {
             }
         } catch (Exception e) {
             if (e.getMessage() != null) reason = e.getMessage();
+            diagnostic("Ошибка чтения рабочего канала", e.getClass().getSimpleName() + ": " + reason);
         } finally {
             boolean wasConnected = connected;
             connected = false;
+            if (wasConnected && !closed) diagnostic("Соединение потеряно", reason);
             if (wasConnected && !closed && listener != null) listener.onDisconnected(reason);
             closeSocket();
         }
