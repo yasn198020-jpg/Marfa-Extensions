@@ -253,6 +253,7 @@ public class MainActivity extends Activity {
                         remoteReport.setTextSize(14);
                         remoteReport.setTextColor(0xff263746);
                         card.addView(remoteReport);
+                        addCopyButton(card, remoteReport, "Копировать отчёт");
                         new Thread(new Runnable() {
                             @Override public void run() {
                                 final AndroidTvRemoteProbe.Result result =
@@ -385,6 +386,27 @@ public class MainActivity extends Activity {
         }, "Marfa-AndroidTVRemote-Pairing").start();
     }
 
+    private void addCopyButton(LinearLayout parent, final TextView source, String label) {
+        Button copy = new Button(this);
+        copy.setText(label);
+        copy.setOnClickListener(v -> {
+            String report = source.getText() == null ? "" : source.getText().toString();
+            if (report.trim().isEmpty()) {
+                Toast.makeText(MainActivity.this, "Отчёт пока пуст", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            ClipboardManager clipboard = (ClipboardManager)
+                    getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) {
+                Toast.makeText(MainActivity.this, "Буфер обмена недоступен", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            clipboard.setPrimaryClip(ClipData.newPlainText("Marfa TV Control report", report));
+            Toast.makeText(MainActivity.this, "Отчёт скопирован", Toast.LENGTH_SHORT).show();
+        });
+        parent.addView(copy);
+    }
+
     private void showPairingError(String title, Exception error) {
         final String report = title + "\n"
                 + (error.getMessage() == null ? error.getClass().getName() : error.getMessage())
@@ -500,6 +522,7 @@ public class MainActivity extends Activity {
         reportView.setTextSize(14);
         reportView.setTextColor(0xff263746);
         card.addView(reportView);
+        addCopyButton(card, reportView, "Копировать отчёт");
         if (device.descriptionUrl == null) {
             StringBuilder hint = new StringBuilder("UPnP-описание не объявлено. Сетевые службы: ");
             hint.append(device.serviceTypes.isEmpty() ? "не определены" : join(device.serviceTypes));
@@ -636,6 +659,7 @@ public class MainActivity extends Activity {
         connectionStatus.setTextSize(14);
         connectionStatus.setPadding(0, 8, 0, 4);
         remotePanel.addView(connectionStatus);
+        addCopyButton(remotePanel, connectionStatus, "Копировать статус соединения");
 
         Button connect = new Button(this);
         connect.setText("Подключить пульт");
