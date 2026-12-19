@@ -215,13 +215,13 @@ public final class AppsActivity extends Activity {
         count.setText("Загрузка");
         new Thread(() -> {
             final MagiConnectAppsClient.Result result = MagiConnectAppsClient.fetch(host);
-            final MagiConnectAppsClient.Result iconCatalog =
-                    result.success ? MagiConnectAppsClient.fetch(host) : null;
+            // Keep the icon URLs from this exact response. A second 223>>GET can rotate
+            // TCL's temporary HTTP port and invalidate the URLs returned by the first request.
             synchronized (iconUrlsByPackage) {
                 iconUrlsByPackage.clear();
                 attemptedIconPackages.clear();
-                if (iconCatalog != null && iconCatalog.success) {
-                    for (MagiConnectAppsClient.App iconApp : iconCatalog.apps) {
+                if (result.success) {
+                    for (MagiConnectAppsClient.App iconApp : result.apps) {
                         if (iconApp != null && iconApp.packageName != null
                                 && iconApp.iconUrl != null && !iconApp.iconUrl.trim().isEmpty()) {
                             iconUrlsByPackage.put(iconApp.packageName, iconApp.iconUrl);
@@ -231,12 +231,10 @@ public final class AppsActivity extends Activity {
             }
             runOnUiThread(() -> {
                 lastReport = result.report;
-                if (iconCatalog != null) {
-                    lastReport += "\n\nОбновление каталога значков одним запросом 223>>GET: "
-                            + (iconCatalog.success
-                                ? iconUrlsByPackage.size() + " адресов получено; загрузка будет идти последовательно с одного временного порта."
-                                : "не удалось обновить адреса; используются URL первого ответа.")
-                            + "\n";
+                if (result.success) {
+                    lastReport += "\n\nЗначки: используются URL из исходного ответа 223>>GET (без повторного запроса каталога). "
+                            + iconUrlsByPackage.size()
+                            + " адресов; загрузка последовательная.\n";
                 }
                 iconsLoaded = 0;
                 iconsFailed = 0;
