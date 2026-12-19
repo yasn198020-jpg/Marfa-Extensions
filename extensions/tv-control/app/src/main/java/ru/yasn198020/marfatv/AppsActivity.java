@@ -30,11 +30,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
-import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Locale;
 
 /** Separate searchable catalogue of applications reported by the selected TV. */
 public final class AppsActivity extends Activity {
@@ -312,8 +316,6 @@ public final class AppsActivity extends Activity {
             return;
         }
         new Thread(() -> {
-            HttpURLConnection connection = null;
-            InputStream stream = null;
             Bitmap bitmap = null;
             String outcome = "неизвестная ошибка";
             String portDiagnostic = "";
@@ -326,45 +328,32 @@ public final class AppsActivity extends Activity {
                     outcome = "адрес значка не совпадает с IP ТВ (URL host="
                             + url.getHost() + ", выбран ТВ=" + expectedHost + ")";
                 } else {
-                    portDiagnostic = probeIconPort(url);
-                    if (!portDiagnostic.startsWith("TCP ДОСТУПЕН")) {
-                        outcome = portDiagnostic + "; HTTP GET не выполнялся";
+                    // One TCP connection for both reachability and HTTP request.
+                    // Some TV icon servers appear to reject the second connection.
+                    IconHttpResult response = fetchIconOverSocket(url);
+                    portDiagnostic = response.tcpDiagnostic;
+                    if (response.statusCode != 200) {
+                        outcome = portDiagnostic + "; HTTP " + response.statusCode
+                                + (response.contentType == null ? "" : ", " + response.contentType);
+                    } else if (response.body == null || response.body.length == 0) {
+                        outcome = portDiagnostic + "; HTTP 200, пустой ответ";
                     } else {
-                    connection = (HttpURLConnection) url.openConnection();
-                    connection.setConnectTimeout(6000);
-                    connection.setReadTimeout(8000);
-                    connection.setInstanceFollowRedirects(true);
-                    connection.setRequestMethod("GET");
-                    connection.setRequestProperty("Accept", "image/png,image/*,*/*");
-                    int code = connection.getResponseCode();
-                    String contentType = connection.getContentType();
-                    int length = connection.getContentLength();
-                    if (code != HttpURLConnection.HTTP_OK) {
-                        outcome = "HTTP " + code + (contentType == null ? "" : ", " + contentType);
-                    } else if (length > 2 * 1024 * 1024) {
-                        outcome = "файл слишком большой: " + length + " байт";
-                    } else {
-                        stream = connection.getInputStream();
-                        bitmap = BitmapFactory.decodeStream(stream);
+                        bitmap = BitmapFactory.decodeByteArray(response.body, 0, response.body.length);
                         if (bitmap == null) {
-                            outcome = "HTTP 200, но ответ не декодируется как изображение"
-                                    + (contentType == null ? "" : " (" + contentType + ")");
+                            outcome = portDiagnostic + "; HTTP 200, тело "
+                                    + response.body.length + " байт, не распознано как изображение"
+                                    + (response.contentType == null ? "" : " (" + response.contentType + ")");
                         } else {
-                            outcome = "OK " + bitmap.getWidth() + "x" + bitmap.getHeight()
-                                    + (contentType == null ? "" : ", " + contentType);
+                            outcome = portDiagnostic + "; OK " + bitmap.getWidth() + "x"
+                                    + bitmap.getHeight() + ", " + response.body.length + " байт"
+                                    + (response.contentType == null ? "" : ", " + response.contentType);
                         }
-                    }
                     }
                 }
             } catch (Exception e) {
-                outcome = e.getClass().getSimpleName() + ": "
+                outcome = (portDiagnostic.isEmpty() ? "" : portDiagnostic + "; ")
+                        + e.getClass().getSimpleName() + ": "
                         + (e.getMessage() == null ? "без описания" : e.getMessage());
-            } finally {
-                if (stream != null) try { stream.close(); } catch (Exception ignored) { }
-                if (connection != null) connection.disconnect();
-            }
-            if (!portDiagnostic.isEmpty() && !outcome.startsWith(portDiagnostic)) {
-                outcome = portDiagnostic + "; " + outcome;
             }
             final Bitmap loadedBitmap = bitmap;
             final String result = outcome;
@@ -379,27 +368,125 @@ public final class AppsActivity extends Activity {
         }, "Marfa-TV-App-Icon").start();
     }
 
-    /** Tests the exact host/port advertised by the TV; ports are never hardcoded. */
-    private String probeIconPort(URL url) {
+    private static final class IconHttpResult {
+        int statusCode;
+        String contentType;
+        String tcpDiagnostic;
+        byte[] body;
+    }
+
+    private IconHttpResult fetchIconOverSocket(URL url) throws Exception {
         int port = url.getPort() >= 0 ? url.getPort() : url.getDefaultPort();
         String endpoint = url.getHost() + ":" + port;
-        synchronized (iconPortProbeResults) {
-            String cached = iconPortProbeResults.get(endpoint);
-            if (cached != null) return cached;
-            String result;
-            long started = System.currentTimeMillis();
-            try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress(url.getHost(), port), 4000);
-                result = "TCP ДОСТУПЕН " + endpoint + " ("
-                        + (System.currentTimeMillis() - started) + " мс)";
-            } catch (Exception e) {
-                result = "TCP НЕДОСТУПЕН " + endpoint + " — "
-                        + e.getClass().getSimpleName() + ": "
-                        + (e.getMessage() == null ? "без описания" : e.getMessage());
+        long started = System.currentTimeMillis();
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(url.getHost(), port), 5000);
+            socket.setSoTimeout(8000);
+            String tcp = "TCP ДОСТУПЕН " + endpoint + " ("
+                    + (System.currentTimeMillis() - started) + " мс)";
+            OutputStream output = socket.getOutputStream();
+            String path = url.getFile();
+            if (path == null || path.isEmpty()) path = "/";
+            String request = "GET " + path + " HTTP/1.1\\r\\n"
+                    + "Host: " + url.getHost() + ":" + port + "\\r\\n"
+                    + "Accept: image/png,image/*,*/*\\r\\n"
+                    + "Connection: close\\r\\n"
+                    + "User-Agent: Marfa-TV-Control/1.0\\r\\n\\r\\n";
+            output.write(request.getBytes("US-ASCII"));
+            output.flush();
+
+            BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
+            String statusLine = readHttpLine(input);
+            if (statusLine == null || !statusLine.startsWith("HTTP/")) {
+                throw new IOException("Некорректная HTTP-строка ответа: " + statusLine);
             }
-            iconPortProbeResults.put(endpoint, result);
+            String[] statusParts = statusLine.split(" ", 3);
+            IconHttpResult result = new IconHttpResult();
+            result.statusCode = statusParts.length > 1 ? Integer.parseInt(statusParts[1]) : -1;
+            result.tcpDiagnostic = tcp;
+            int contentLength = -1;
+            boolean chunked = false;
+            String line;
+            while ((line = readHttpLine(input)) != null && !line.isEmpty()) {
+                int colon = line.indexOf(':');
+                if (colon <= 0) continue;
+                String name = line.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+                String value = line.substring(colon + 1).trim();
+                if ("content-type".equals(name)) result.contentType = value;
+                if ("content-length".equals(name)) {
+                    try { contentLength = Integer.parseInt(value); } catch (Exception ignored) { }
+                }
+                if ("transfer-encoding".equals(name) && value.toLowerCase(Locale.ROOT).contains("chunked")) {
+                    chunked = true;
+                }
+            }
+            if (contentLength > 2 * 1024 * 1024) {
+                throw new IOException("Значок слишком большой: " + contentLength + " байт");
+            }
+            result.body = chunked ? readChunkedBody(input) : readHttpBody(input, contentLength);
+            if (result.body.length > 2 * 1024 * 1024) {
+                throw new IOException("Значок превышает 2 МБ");
+            }
             return result;
         }
+    }
+
+    private static String readHttpLine(InputStream input) throws IOException {
+        ByteArrayOutputStream line = new ByteArrayOutputStream();
+        int value;
+        while ((value = input.read()) != -1) {
+            if (value == '\\n') break;
+            if (value != '\\r') line.write(value);
+            if (line.size() > 8192) throw new IOException("Слишком длинный HTTP-заголовок");
+        }
+        if (value == -1 && line.size() == 0) return null;
+        return new String(line.toByteArray(), "ISO-8859-1");
+    }
+
+    private static byte[] readHttpBody(InputStream input, int contentLength) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        while (contentLength < 0 || total < contentLength) {
+            int wanted = contentLength < 0 ? buffer.length : Math.min(buffer.length, contentLength - total);
+            int read = input.read(buffer, 0, wanted);
+            if (read < 0) break;
+            body.write(buffer, 0, read);
+            total += read;
+            if (total > 2 * 1024 * 1024) throw new IOException("Тело ответа больше 2 МБ");
+        }
+        if (contentLength >= 0 && total != contentLength) {
+            throw new IOException("Ожидалось " + contentLength + " байт, получено " + total);
+        }
+        return body.toByteArray();
+    }
+
+    private static byte[] readChunkedBody(InputStream input) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        while (true) {
+            String sizeLine = readHttpLine(input);
+            if (sizeLine == null) throw new IOException("Оборван chunked-ответ");
+            int semicolon = sizeLine.indexOf(';');
+            String sizeText = (semicolon >= 0 ? sizeLine.substring(0, semicolon) : sizeLine).trim();
+            int size;
+            try { size = Integer.parseInt(sizeText, 16); }
+            catch (Exception e) { throw new IOException("Некорректный размер HTTP chunk: " + sizeText); }
+            if (size == 0) {
+                while ((sizeLine = readHttpLine(input)) != null && !sizeLine.isEmpty()) { }
+                break;
+            }
+            if (body.size() + size > 2 * 1024 * 1024) throw new IOException("Тело ответа больше 2 МБ");
+            byte[] chunk = new byte[size];
+            int offset = 0;
+            while (offset < size) {
+                int read = input.read(chunk, offset, size - offset);
+                if (read < 0) throw new IOException("Оборван HTTP chunk");
+                offset += read;
+            }
+            body.write(chunk);
+            readHttpLine(input); // trailing CRLF
+        }
+        return body.toByteArray();
     }
 
     private void recordIconResult(String iconUrl, String outcome) {
