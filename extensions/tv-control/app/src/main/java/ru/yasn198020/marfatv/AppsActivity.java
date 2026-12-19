@@ -41,6 +41,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Separate searchable catalogue of applications reported by the selected TV. */
 public final class AppsActivity extends Activity {
@@ -64,6 +65,7 @@ public final class AppsActivity extends Activity {
     private final Map<String, String> iconPortProbeResults = new HashMap<>();
     // TCL exposes one short-lived HTTP endpoint for all resources; never fetch icons concurrently.
     private final ExecutorService iconExecutor = Executors.newSingleThreadExecutor();
+    private final Map<String, Bitmap> iconBitmapCache = new ConcurrentHashMap<>();
     private final Object iconRefreshLock = new Object();
     private volatile boolean iconRefreshAttempted;
     private volatile Map<String, String> refreshedIconUrls = new HashMap<>();
@@ -362,6 +364,14 @@ public final class AppsActivity extends Activity {
         iconExecutor.execute(() -> {
             String currentUrl = refreshedIconUrls.containsKey(packageName)
                     ? refreshedIconUrls.get(packageName) : iconUrl;
+            Bitmap cached = iconBitmapCache.get(currentUrl);
+            if (cached != null) {
+                runOnUiThread(() -> {
+                    if (!isFinishing() && target.getParent() != null
+                            && viewTag.equals(target.getTag())) target.setImageBitmap(cached);
+                });
+                return;
+            }
             StringBuilder trace = new StringBuilder();
             Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
 
@@ -377,6 +387,7 @@ public final class AppsActivity extends Activity {
                 }
             }
 
+            if (bitmap != null) iconBitmapCache.put(currentUrl, bitmap);
             final Bitmap loadedBitmap = bitmap;
             final String result = bitmap == null
                     ? "Не загружен: " + trace
