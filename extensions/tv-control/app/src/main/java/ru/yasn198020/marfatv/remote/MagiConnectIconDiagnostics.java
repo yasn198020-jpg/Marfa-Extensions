@@ -2,6 +2,7 @@ package ru.yasn198020.marfatv.remote;
 
 import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
+import android.graphics.BitmapFactory;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
@@ -37,91 +38,241 @@ public final class MagiConnectIconDiagnostics {
     public static String run(String host, List<MagiConnectAppsClient.App> apps) {
         StringBuilder out = new StringBuilder();
         long started = System.currentTimeMillis();
-        out.append("TCL MagiConnect — диагностика динамических HTTP-ресурсов\n");
-        out.append("Телевизор: ").append(host).append("\n");
-        out.append("TCP-команды: 6553; проверяются только адреса, выданные телевизором.\n");
-        out.append("Сканирование диапазонов портов не выполняется.\n\n");
+        out.append("TCL MagiConnect — проверка загрузки значка и снимка ТВ\\n");
+        out.append("Телевизор: ").append(host).append("\\n");
+        out.append("Все HTTP-запросы выполняются последовательно; проверяются только URL, выданные ТВ.\\n\\n");
 
-        Set<Integer> iconPorts = new LinkedHashSet<>();
-        List<URL> iconUrls = new ArrayList<>();
+        MagiConnectAppsClient.App sample = null;
+        Set<Integer> ports = new LinkedHashSet<>();
         if (apps != null) {
             for (MagiConnectAppsClient.App app : apps) {
                 if (app == null || app.iconUrl == null || app.iconUrl.trim().isEmpty()) continue;
                 try {
-                    URL url = new URL(app.iconUrl.trim());
-                    if (!"http".equalsIgnoreCase(url.getProtocol())
-                            || !host.equalsIgnoreCase(url.getHost())) {
-                        out.append("URL значка пропущен (не HTTP или другой host): ")
-                                .append(app.packageName).append("\n");
-                        continue;
+                    URL u = new URL(app.iconUrl.trim());
+                    if ("http".equalsIgnoreCase(u.getProtocol())
+                            && host.equalsIgnoreCase(u.getHost())) {
+                        ports.add(u.getPort() >= 0 ? u.getPort() : u.getDefaultPort());
+                        if (sample == null) sample = app;
                     }
-                    iconUrls.add(url);
-                    iconPorts.add(url.getPort() >= 0 ? url.getPort() : url.getDefaultPort());
-                } catch (Exception e) {
-                    out.append("Некорректный URL значка для ")
-                            .append(app.packageName).append(": ").append(e.getMessage()).append("\n");
+                } catch (Exception ignored) { }
+            }
+        }
+        out.append("1. Каталог приложений: ").append(apps == null ? 0 : apps.size()).append("\\n");
+        out.append("HTTP-порты из 223>>GET: ").append(ports).append("\\n");
+
+        if (sample == null) {
+            out.append("Нет подходящего URL значка для проверки.\\n");
+        } else {
+            out.append("\\n2. Загрузка одного значка: ").append(sample.displayName)
+                    .append(" (").append(sample.packageName).append(")\\n");
+            out.append("Исходный URL: ").append(sample.iconUrl).append("\\n");
+            URL iconUrl = parseTvUrl(sample.iconUrl, host);
+            String iconResult = iconUrl == null ? "URL отклонён: другой host или протокол"
+                    : downloadWithRetry(iconUrl, host);
+            out.append("Результат: ").append(iconResult).append("\\n");
+
+            if (!iconResult.startsWith("OK ")) {
+                out.append("Повторно запрашиваю 223>>GET для получения свежего URL…\\n");
+                MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
+                if (fresh.success) {
+                    String freshUrl = null;
+                    for (MagiConnectAppsClient.App app : fresh.apps) {
+                        if (sample.packageName.equals(app.packageName)) {
+                            freshUrl = app.iconUrl;
+                            break;
+                        }
+                    }
+                    if (freshUrl != null) {
+                        out.append("Новый URL: ").append(freshUrl).append("\\n");
+                        URL retryUrl = parseTvUrl(freshUrl, host);
+                        out.append("Повторная загрузка: ").append(retryUrl == null
+                                ? "URL отклонён" : downloadWithRetry(retryUrl, host)).append("\\n");
+                    } else {
+                        out.append("Пакет не найден в обновлённом каталоге.\\n");
+                    }
+                } else {
+                    out.append("Обновлённый 223>>GET не удался: ")
+                            .append(limit(fresh.report, 500)).append("\\n");
                 }
             }
         }
-        out.append("1. URL из 223>>GET: ").append(iconUrls.size()).append("\n");
-        out.append("Динамические HTTP-порты из ответа: ").append(iconPorts).append("\n");
 
-        if (!iconUrls.isEmpty()) {
-            int tested = 0;
-            for (URL url : iconUrls) {
-                if (tested++ >= 3) break;
-                out.append("Проверка значка ").append(url.getPort() >= 0 ? url.getPort() : 80)
-                        .append(" / ").append(shortPath(url.getPath())).append(": ")
-                        .append(probeHttp(url, host)).append("\n");
-            }
-        } else {
-            out.append("Нет URL значков для проверки.\n");
-        }
-
-        String samplePackage = apps != null && !apps.isEmpty()
-                ? apps.get(0).packageName : "ru.kinopoisk.tv";
-        String packageResponse = null;
-        try {
-            packageResponse = sendCommand(host, "223>>PACKAGEINFO>>" + samplePackage);
-            out.append("\n2. Экспериментальный запрос PACKAGEINFO для ")
-                    .append(samplePackage).append(":\n");
-            out.append(limit(packageResponse, 1800)).append("\n");
-        } catch (Exception e) {
-            out.append("\n2. PACKAGEINFO: ").append(error(e)).append("\n");
-        }
-
-        URL packageUrl = extractHttpUrl(packageResponse, host);
-        if (packageUrl != null) {
-            out.append("URL из PACKAGEINFO: ").append(packageUrl).append("\n");
-            out.append("Проверка URL PACKAGEINFO: ").append(probeHttp(packageUrl, host)).append("\n");
-        } else {
-            out.append("URL из ответа PACKAGEINFO не извлечён.\n");
-        }
-
+        out.append("\\n3. Получение снимка экрана через 225>>\\n");
         String screenshotResponse = null;
         try {
             screenshotResponse = sendCommand(host, "225>>");
-            out.append("\n3. Запрос снимка 225>> (только получение URL):\n");
-            out.append(limit(screenshotResponse, 1200)).append("\n");
+            out.append("Ответ ТВ: ").append(limit(screenshotResponse, 1000)).append("\\n");
         } catch (Exception e) {
-            out.append("\n3. Запрос 225>>: ").append(error(e)).append("\n");
+            out.append("Ошибка 225>>: ").append(error(e)).append("\\n");
         }
-
         URL screenshotUrl = extractHttpUrl(screenshotResponse, host);
         if (screenshotUrl != null) {
-            out.append("URL снимка: ").append(screenshotUrl).append("\n");
-            out.append("Проверка HTTP снимка: ").append(probeHttp(screenshotUrl, host)).append("\n");
+            out.append("URL снимка: ").append(screenshotUrl).append("\\n");
+            String screenshotResult = downloadWithRetry(screenshotUrl, host);
+            out.append("Фактическая загрузка снимка: ").append(screenshotResult).append("\\n");
+            if (!screenshotResult.startsWith("OK ")) {
+                out.append("Повторно запрашиваю 225>> для свежего URL…\\n");
+                try {
+                    String secondResponse = sendCommand(host, "225>>");
+                    URL secondUrl = extractHttpUrl(secondResponse, host);
+                    if (secondUrl != null) {
+                        out.append("Новый URL снимка: ").append(secondUrl).append("\\n");
+                        out.append("Повторная загрузка снимка: ")
+                                .append(downloadWithRetry(secondUrl, host)).append("\\n");
+                    } else {
+                        out.append("В повторном ответе URL снимка не найден.\\n");
+                    }
+                } catch (Exception e) {
+                    out.append("Повторный запрос 225>>: ").append(error(e)).append("\\n");
+                }
+            }
         } else {
-            out.append("URL снимка не найден в ответе 225.\n");
+            out.append("URL снимка в ответе 225>> не найден.\\n");
         }
 
-        out.append("\n4. Итог диагностики\n");
-        out.append("Порты значков из 223>>GET: ").append(iconPorts).append("\n");
-        out.append("PACKAGEINFO: ").append(packageResponse == null ? "нет ответа" : "ответ получен").append("\n");
-        out.append("225 screenshot: ").append(screenshotResponse == null ? "нет ответа" : "ответ получен").append("\n");
-        out.append("Время диагностики: ").append(System.currentTimeMillis() - started).append(" мс\n");
-        out.append("Примечание: 273 не отправляется — его формат и назначение не подтверждены для этой модели.\n");
+        out.append("\\n4. Итог диагностики\\n");
+        out.append("Проверка значка: ").append(sample == null ? "не выполнена" : "выполнена").append("\\n");
+        out.append("Проверка снимка: ").append(screenshotUrl == null ? "URL не получен" : "URL получен и проверен").append("\\n");
+        out.append("Время диагностики: ").append(System.currentTimeMillis() - started).append(" мс\\n");
+        out.append("Важно: HTTP-сервер ТВ может отключаться или менять порт; приложение не сканирует другие порты.\\n");
         return out.toString();
+    }
+
+    private static URL parseTvUrl(String value, String host) {
+        try {
+            URL url = new URL(value);
+            return "http".equalsIgnoreCase(url.getProtocol())
+                    && host.equalsIgnoreCase(url.getHost()) ? url : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String downloadWithRetry(URL url, String host) {
+        String last = "загрузка не выполнена";
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            if (attempt > 1) {
+                try { Thread.sleep(400); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return "ожидание прервано";
+                }
+            }
+            last = downloadResource(url, host);
+            if (last.startsWith("OK ")) return last + " (попытка " + attempt + ")";
+        }
+        return last + " (2 попытки)";
+    }
+
+    private static String downloadResource(URL url, String expectedHost) {
+        int port = url.getPort() >= 0 ? url.getPort() : url.getDefaultPort();
+        long started = System.currentTimeMillis();
+        try {
+            if (!"http".equalsIgnoreCase(url.getProtocol())
+                    || !expectedHost.equalsIgnoreCase(url.getHost())) {
+                return "URL не принадлежит выбранному телевизору";
+            }
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(url.getHost(), port), 2500);
+                socket.setSoTimeout(5000);
+                String path = url.getFile();
+                if (path == null || path.isEmpty()) path = "/";
+                String request = "GET " + path + " HTTP/1.1\\r\\n"
+                        + "Host: " + url.getHost() + ":" + port + "\\r\\n"
+                        + "Accept: image/png,image/*,*/*\\r\\n"
+                        + "Connection: close\\r\\n"
+                        + "User-Agent: Marfa-TV-Control-Diagnostic/1.0\\r\\n\\r\\n";
+                socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+                socket.getOutputStream().flush();
+                BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
+                String status = readLine(input);
+                if (status == null || !status.startsWith("HTTP/")) {
+                    return "HTTP-ответ отсутствует или некорректен";
+                }
+                String[] parts = status.split(" ", 3);
+                int code = parts.length > 1 ? Integer.parseInt(parts[1]) : -1;
+                String contentType = null;
+                int contentLength = -1;
+                boolean chunked = false;
+                String line;
+                while ((line = readLine(input)) != null && !line.isEmpty()) {
+                    int colon = line.indexOf(':');
+                    if (colon <= 0) continue;
+                    String name = line.substring(0, colon).trim().toLowerCase(java.util.Locale.ROOT);
+                    String value = line.substring(colon + 1).trim();
+                    if ("content-type".equals(name)) contentType = value;
+                    if ("content-length".equals(name)) {
+                        try { contentLength = Integer.parseInt(value); } catch (Exception ignored) { }
+                    }
+                    if ("transfer-encoding".equals(name)
+                            && value.toLowerCase(java.util.Locale.ROOT).contains("chunked")) chunked = true;
+                }
+                if (code != 200) return "HTTP " + code + (contentType == null ? "" : ", " + contentType);
+                if (contentLength > 8 * 1024 * 1024) return "ресурс больше 8 МБ";
+                byte[] body = chunked ? readChunkedBody(input) : readResourceBody(input, contentLength);
+                if (body.length == 0) return "HTTP 200, пустое тело";
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(body, 0, body.length, options);
+                if (options.outWidth <= 0 || options.outHeight <= 0) {
+                    return "HTTP 200, " + body.length + " байт, не распознано как изображение";
+                }
+                return "OK HTTP 200, " + options.outWidth + "x" + options.outHeight
+                        + ", " + body.length + " байт"
+                        + (contentType == null ? "" : ", " + contentType)
+                        + ", " + (System.currentTimeMillis() - started) + " мс";
+            }
+        } catch (Exception e) {
+            return error(e) + " (" + (System.currentTimeMillis() - started) + " мс)";
+        }
+    }
+
+    private static byte[] readResourceBody(BufferedInputStream input, int contentLength)
+            throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        while (contentLength < 0 || total < contentLength) {
+            int wanted = contentLength < 0 ? buffer.length
+                    : Math.min(buffer.length, contentLength - total);
+            int read = input.read(buffer, 0, wanted);
+            if (read < 0) break;
+            body.write(buffer, 0, read);
+            total += read;
+            if (total > 8 * 1024 * 1024) throw new IOException("Ресурс больше 8 МБ");
+        }
+        if (contentLength >= 0 && total != contentLength) {
+            throw new IOException("Ожидалось " + contentLength + " байт, получено " + total);
+        }
+        return body.toByteArray();
+    }
+
+    private static byte[] readChunkedBody(BufferedInputStream input) throws IOException {
+        ByteArrayOutputStream body = new ByteArrayOutputStream();
+        while (true) {
+            String sizeLine = readLine(input);
+            if (sizeLine == null) throw new IOException("Оборван chunked-ответ");
+            int semicolon = sizeLine.indexOf(';');
+            String sizeText = (semicolon >= 0 ? sizeLine.substring(0, semicolon) : sizeLine).trim();
+            int size;
+            try { size = Integer.parseInt(sizeText, 16); }
+            catch (Exception e) { throw new IOException("Некорректный размер HTTP chunk"); }
+            if (size == 0) {
+                while ((sizeLine = readLine(input)) != null && !sizeLine.isEmpty()) { }
+                break;
+            }
+            if (body.size() + size > 8 * 1024 * 1024) throw new IOException("Ресурс больше 8 МБ");
+            byte[] chunk = new byte[size];
+            int offset = 0;
+            while (offset < size) {
+                int read = input.read(chunk, offset, size - offset);
+                if (read < 0) throw new IOException("Оборван HTTP chunk");
+                offset += read;
+            }
+            body.write(chunk);
+            readLine(input);
+        }
+        return body.toByteArray();
     }
 
     private static String sendCommand(String host, String command) throws Exception {
