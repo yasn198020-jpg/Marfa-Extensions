@@ -28,7 +28,11 @@ import ru.yasn198020.marfatv.storage.SelectedTvStore;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.io.InputStream;
 
@@ -51,6 +55,7 @@ public final class AppsActivity extends Activity {
     private String lastReport = "Отчёт ещё не получен. Нажмите «Обновить».";
     private int iconsLoaded;
     private int iconsFailed;
+    private final Map<String, String> iconPortProbeResults = new HashMap<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -162,6 +167,7 @@ public final class AppsActivity extends Activity {
 
     private void loadApps() {
         if (host == null || host.trim().isEmpty()) return;
+        synchronized (iconPortProbeResults) { iconPortProbeResults.clear(); }
         refresh.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         status.setText("Связываюсь с телевизором и запрашиваю список…");
@@ -310,6 +316,7 @@ public final class AppsActivity extends Activity {
             InputStream stream = null;
             Bitmap bitmap = null;
             String outcome = "неизвестная ошибка";
+            String portDiagnostic = "";
             try {
                 URL url = new URL(iconUrl.trim());
                 String expectedHost = host == null ? "" : host.trim();
@@ -319,6 +326,10 @@ public final class AppsActivity extends Activity {
                     outcome = "адрес значка не совпадает с IP ТВ (URL host="
                             + url.getHost() + ", выбран ТВ=" + expectedHost + ")";
                 } else {
+                    portDiagnostic = probeIconPort(url);
+                    if (!portDiagnostic.startsWith("TCP ДОСТУПЕН")) {
+                        outcome = portDiagnostic + "; HTTP GET не выполнялся";
+                    } else {
                     connection = (HttpURLConnection) url.openConnection();
                     connection.setConnectTimeout(6000);
                     connection.setReadTimeout(8000);
@@ -343,6 +354,7 @@ public final class AppsActivity extends Activity {
                                     + (contentType == null ? "" : ", " + contentType);
                         }
                     }
+                    }
                 }
             } catch (Exception e) {
                 outcome = e.getClass().getSimpleName() + ": "
@@ -350,6 +362,9 @@ public final class AppsActivity extends Activity {
             } finally {
                 if (stream != null) try { stream.close(); } catch (Exception ignored) { }
                 if (connection != null) connection.disconnect();
+            }
+            if (!portDiagnostic.isEmpty() && !outcome.startsWith(portDiagnostic)) {
+                outcome = portDiagnostic + "; " + outcome;
             }
             final Bitmap loadedBitmap = bitmap;
             final String result = outcome;
@@ -362,6 +377,29 @@ public final class AppsActivity extends Activity {
                 recordIconResult(iconUrl, result);
             });
         }, "Marfa-TV-App-Icon").start();
+    }
+
+    /** Tests the exact host/port advertised by the TV; ports are never hardcoded. */
+    private String probeIconPort(URL url) {
+        int port = url.getPort() >= 0 ? url.getPort() : url.getDefaultPort();
+        String endpoint = url.getHost() + ":" + port;
+        synchronized (iconPortProbeResults) {
+            String cached = iconPortProbeResults.get(endpoint);
+            if (cached != null) return cached;
+            String result;
+            long started = System.currentTimeMillis();
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress(url.getHost(), port), 4000);
+                result = "TCP ДОСТУПЕН " + endpoint + " ("
+                        + (System.currentTimeMillis() - started) + " мс)";
+            } catch (Exception e) {
+                result = "TCP НЕДОСТУПЕН " + endpoint + " — "
+                        + e.getClass().getSimpleName() + ": "
+                        + (e.getMessage() == null ? "без описания" : e.getMessage());
+            }
+            iconPortProbeResults.put(endpoint, result);
+            return result;
+        }
     }
 
     private void recordIconResult(String iconUrl, String outcome) {
