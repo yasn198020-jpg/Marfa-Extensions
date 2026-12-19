@@ -121,18 +121,18 @@ public final class MagiConnectAppsClient {
 
             String body = response.substring("223>>GET>>".length());
             int rawLength = response.length();
-            report.append("\\n========== ПОЛНЫЙ ОТВЕТ ТЕЛЕВИЗОРА 223>>GET ==========\\n");
+            report.append("\n========== ПОЛНЫЙ ОТВЕТ ТЕЛЕВИЗОРА 223>>GET ==========\n");
             report.append("Размер после расшифровки: ").append(responseBytes.length)
-                    .append(" байт; текст: ").append(rawLength).append(" символов\\n");
-            report.append("Формат: UTF-8; управляющие нулевые байты удалены, остальной текст сохранён.\\n");
+                    .append(" байт; текст: ").append(rawLength).append(" символов\n");
+            report.append("Формат: UTF-8; управляющие нулевые байты удалены, остальной текст сохранён.\n");
             if (rawLength <= MAX_RAW_REPORT_CHARS) {
-                report.append(response).append("\\n");
-                report.append("========== КОНЕЦ ОТВЕТА ТЕЛЕВИЗОРА ==========\\n");
+                report.append(response).append("\n");
+                report.append("========== КОНЕЦ ОТВЕТА ТЕЛЕВИЗОРА ==========\n");
             } else {
-                report.append(response, 0, MAX_RAW_REPORT_CHARS).append("\\n");
+                report.append(response, 0, MAX_RAW_REPORT_CHARS).append("\n");
                 report.append("[ОБРЕЗАНО: отчёт ограничен ").append(MAX_RAW_REPORT_CHARS)
-                        .append(" символами из-за размера ответа]\\n");
-                report.append("========== КОНЕЦ ФРАГМЕНТА ОТВЕТА ==========\\n");
+                        .append(" символами из-за размера ответа]\n");
+                report.append("========== КОНЕЦ ФРАГМЕНТА ОТВЕТА ==========\n");
             }
             String[] entries = body.split(">", -1);
             for (String entry : entries) {
