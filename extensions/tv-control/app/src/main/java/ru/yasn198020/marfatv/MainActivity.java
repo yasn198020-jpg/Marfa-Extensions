@@ -220,12 +220,9 @@ public class MainActivity extends Activity {
             });
             card.addView(inspect);
 
-            boolean tclDevice = (device.manufacturer != null
-                    && device.manufacturer.toLowerCase(java.util.Locale.US).contains("tcl"))
-                    || (device.model != null
-                    && (device.model.toLowerCase(java.util.Locale.US).contains("beyondtv")
-                    || device.model.toLowerCase(java.util.Locale.US).contains("tcl")));
-            if (tclDevice && device.ipAddress != null) {
+            // TCL discovery metadata is inconsistent across SSDP and mDNS.
+            // Check every user-visible and UPnP field, not only manufacturer/model.
+            if (isTclDevice(device) && device.ipAddress != null) {
                 Button magiCheck = new Button(this);
                 magiCheck.setText("Проверить TCL MagiConnect");
                 magiCheck.setOnClickListener(v -> {
@@ -364,6 +361,29 @@ public class MainActivity extends Activity {
         refreshRemotePanel();
     }
 
+
+    private boolean isTclDevice(DiscoveredDevice device) {
+        if (device == null) return false;
+        StringBuilder metadata = new StringBuilder();
+        appendMetadata(metadata, device.name);
+        appendMetadata(metadata, device.manufacturer);
+        appendMetadata(metadata, device.model);
+        appendMetadata(metadata, device.udn);
+        appendMetadata(metadata, device.classification);
+        for (String source : device.sources) appendMetadata(metadata, source);
+        for (String service : device.serviceTypes) appendMetadata(metadata, service);
+        for (java.util.Map.Entry<String, String> entry : device.attributes.entrySet()) {
+            appendMetadata(metadata, entry.getKey());
+            appendMetadata(metadata, entry.getValue());
+        }
+        String value = metadata.toString().toLowerCase(java.util.Locale.US);
+        return value.contains("tcl") || value.contains("beyondtv")
+                || value.contains("r851t02") || value.contains("592143970");
+    }
+
+    private void appendMetadata(StringBuilder target, String value) {
+        if (value != null) target.append(' ').append(value);
+    }
 
     private void addMagiConnectAppRows(final String host,
             List<MagiConnectAppsClient.App> apps,
