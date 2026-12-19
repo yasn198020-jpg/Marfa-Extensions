@@ -56,6 +56,14 @@ final class AndroidTvRemoteProto {
             return values == null || values.isEmpty() ? fallback : values.get(0);
         }
 
+        Message message(int field) throws IOException {
+            List<byte[]> values = blobs.get(field);
+            if (values == null || values.isEmpty()) {
+                throw new IOException("В сообщении отсутствует вложенное поле " + field);
+            }
+            return parse(values.get(0));
+        }
+
         String describe() {
             StringBuilder out = new StringBuilder();
             for (int field : fieldOrder) {
