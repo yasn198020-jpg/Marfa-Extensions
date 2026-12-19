@@ -455,7 +455,7 @@ public class MainActivity extends Activity {
                                 ? "Команда «Назад» отправлена; проверьте экран ТВ"
                                 : "Не удалось отправить команду закрытия");
                         CharSequence previous = reportView.getText();
-                        reportView.setText(previous + "\\n\\n" + result.report);
+                        reportView.setText(previous + "\n\n" + result.report);
                     });
                 }, "Marfa-MagiConnect-Close").start();
             });
