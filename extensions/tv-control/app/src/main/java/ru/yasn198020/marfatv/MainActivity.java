@@ -970,7 +970,8 @@ public class MainActivity extends Activity {
                         AndroidTvRemoteControl.KEY_VOLUME_UP});
         addRemoteRow(remotePanel,
                 new String[]{"Канал −", "ТВ", "Канал +"},
-                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_DOWN, AndroidTvRemoteControl.KEY_TV});
+                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_DOWN, AndroidTvRemoteControl.KEY_TV,
+                        AndroidTvRemoteControl.KEY_CHANNEL_UP});
 
         final LinearLayout extraControls = new LinearLayout(this);
         extraControls.setOrientation(LinearLayout.VERTICAL);
