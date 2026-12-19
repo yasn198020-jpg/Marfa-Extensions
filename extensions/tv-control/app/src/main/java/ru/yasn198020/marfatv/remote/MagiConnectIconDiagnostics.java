@@ -106,9 +106,11 @@ public final class MagiConnectIconDiagnostics {
             out.append("Ошибка 225>>: ").append(error(e)).append("\n");
         }
         URL screenshotUrl = extractHttpUrl(screenshotResponse, host);
+        boolean screenshotDownloaded = false;
         if (screenshotUrl != null) {
             out.append("URL снимка: ").append(screenshotUrl).append("\n");
             String screenshotResult = downloadWithRetry(screenshotUrl, host);
+            screenshotDownloaded = screenshotResult.startsWith("OK ");
             out.append("Фактическая загрузка снимка: ").append(screenshotResult).append("\n");
             if (!screenshotResult.startsWith("OK ")) {
                 out.append("Повторно запрашиваю 225>> для свежего URL…\n");
@@ -117,8 +119,10 @@ public final class MagiConnectIconDiagnostics {
                     URL secondUrl = extractHttpUrl(secondResponse, host);
                     if (secondUrl != null) {
                         out.append("Новый URL снимка: ").append(secondUrl).append("\n");
+                        String secondResult = downloadWithRetry(secondUrl, host);
+                        screenshotDownloaded = secondResult.startsWith("OK ");
                         out.append("Повторная загрузка снимка: ")
-                                .append(downloadWithRetry(secondUrl, host)).append("\n");
+                                .append(secondResult).append("\n");
                     } else {
                         out.append("В повторном ответе URL снимка не найден.\n");
                     }
@@ -132,7 +136,7 @@ public final class MagiConnectIconDiagnostics {
 
         out.append("\n4. Итог диагностики\n");
         out.append("Проверка значка: ").append(sample == null ? "не выполнена" : "выполнена").append("\n");
-        out.append("Проверка снимка: ").append(screenshotUrl == null ? "URL не получен" : "URL получен и проверен").append("\n");
+        out.append("Проверка снимка: ").append(screenshotDownloaded ? "изображение успешно скачано" : "не удалось скачать изображение").append("\n");
         out.append("Время диагностики: ").append(System.currentTimeMillis() - started).append(" мс\n");
         out.append("Важно: HTTP-сервер ТВ может отключаться или менять порт; приложение не сканирует другие порты.\n");
         return out.toString();
