@@ -404,7 +404,7 @@ public final class AppsActivity extends Activity {
 
     private void recordIconResult(String iconUrl, String outcome) {
         runOnUiThread(() -> {
-            if ("OK".equals(outcome) || (outcome != null && outcome.startsWith("OK "))) {
+            if (outcome != null && (outcome.startsWith("OK ") || outcome.contains("; OK "))) {
                 iconsLoaded++;
             } else {
                 iconsFailed++;
