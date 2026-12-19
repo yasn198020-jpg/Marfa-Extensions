@@ -40,6 +40,7 @@ import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
 import ru.yasn198020.marfatv.adb.AdbPairingClient;
 import ru.yasn198020.marfatv.remote.AndroidTvRemotePairing;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteControl;
+import ru.yasn198020.marfatv.remote.MagiConnectProbe;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -217,6 +218,37 @@ public class MainActivity extends Activity {
                 @Override public void onClick(View view) { inspectDevice(device, card); }
             });
             card.addView(inspect);
+
+            boolean tclDevice = (device.manufacturer != null
+                    && device.manufacturer.toLowerCase(java.util.Locale.US).contains("tcl"))
+                    || (device.model != null
+                    && (device.model.toLowerCase(java.util.Locale.US).contains("beyondtv")
+                    || device.model.toLowerCase(java.util.Locale.US).contains("tcl")));
+            if (tclDevice && device.ipAddress != null) {
+                Button magiCheck = new Button(this);
+                magiCheck.setText("Проверить TCL MagiConnect");
+                magiCheck.setOnClickListener(v -> {
+                    magiCheck.setEnabled(false);
+                    magiCheck.setText("Проверка MagiConnect…");
+                    final TextView magiReport = new TextView(MainActivity.this);
+                    magiReport.setText("Подключаюсь к TCP 6553 и отправляю только запрос идентификации 159…");
+                    magiReport.setTextSize(14);
+                    magiReport.setTextColor(0xff263746);
+                    card.addView(magiReport);
+                    addCopyButton(card, magiReport, "Копировать отчёт MagiConnect");
+                    new Thread(() -> {
+                        final MagiConnectProbe.Result result = MagiConnectProbe.check(device.ipAddress);
+                        runOnUiThread(() -> {
+                            magiReport.setText(result.report);
+                            magiCheck.setEnabled(true);
+                            magiCheck.setText(result.supported
+                                    ? "Повторить проверку MagiConnect"
+                                    : "Повторить проверку MagiConnect");
+                        });
+                    }, "Marfa-MagiConnect-Probe").start();
+                });
+                card.addView(magiCheck);
+            }
 
             if (shouldShowAdbPairing(device)) {
                 final int adbPairingPort = getAdbPairingPort(device);
