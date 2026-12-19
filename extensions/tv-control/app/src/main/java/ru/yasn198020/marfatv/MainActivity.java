@@ -415,7 +415,7 @@ public class MainActivity extends Activity {
                                 ? "Команда отправлена; проверьте ТВ"
                                 : "Не удалось отправить");
                         CharSequence previous = reportView.getText();
-                        reportView.setText(previous + "\\n\\n" + result.report);
+                        reportView.setText(previous + "\n\n" + result.report);
                     });
                 }, "Marfa-MagiConnect-Launch").start();
             });
