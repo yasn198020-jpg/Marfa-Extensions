@@ -878,8 +878,9 @@ public class MainActivity extends Activity {
                         client.sendAppLink(appLink);
                         runOnUiThread(() -> {
                             if (remoteDiagnosticView != null) remoteDiagnosticView.setText(client.getDiagnosticReport());
+                            scheduleRemoteDiagnosticRefresh(client);
                             Toast.makeText(MainActivity.this,
-                                "Команда запуска YouTube отправлена. Проверьте экран телевизора.",
+                                "Команда APP_LINK записана. Запуск приложения телевизором пока не подтверждён.",
                                 Toast.LENGTH_LONG).show();
                         });
                     } catch (final Exception e) {
@@ -898,6 +899,17 @@ public class MainActivity extends Activity {
         } catch (RuntimeException e) {
             Toast.makeText(this, "Очередь команд недоступна: " + e.getClass().getSimpleName(),
                     Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void scheduleRemoteDiagnosticRefresh(final AndroidTvRemoteControl client) {
+        final long[] delays = new long[]{400L, 1200L, 3000L, 7000L};
+        for (long delay : delays) {
+            handler.postDelayed(() -> {
+                if (remoteControl == client && remoteDiagnosticView != null) {
+                    remoteDiagnosticView.setText(client.getDiagnosticReport());
+                }
+            }, delay);
         }
     }
 
