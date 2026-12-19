@@ -765,7 +765,7 @@ public class MainActivity extends Activity {
         Button launchYoutube = new Button(this);
         launchYoutube.setText("Запустить YouTube");
         launchYoutube.setOnClickListener(v ->
-                sendRemoteAppLink("market://launch?id=com.google.android.youtube.tv"));
+                sendRemoteAppLink("vnd.youtube://"));
         remotePanel.addView(launchYoutube);
 
         // Основные кнопки остаются постоянно видимыми.
