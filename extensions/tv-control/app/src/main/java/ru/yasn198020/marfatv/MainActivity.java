@@ -248,35 +248,10 @@ public class MainActivity extends Activity {
                 card.addView(magiCheck);
 
                 Button appsButton = new Button(this);
-                appsButton.setText("Получить список приложений TCL");
+                appsButton.setText("Открыть приложения  →");
                 appsButton.setOnClickListener(v -> {
-                    appsButton.setEnabled(false);
-                    appsButton.setText("Запрашиваю список приложений…");
-                    final TextView appsReport = new TextView(MainActivity.this);
-                    appsReport.setText("Подключаюсь к MagiConnect и запрашиваю каталог приложений (223>>GET)…");
-                    appsReport.setTextSize(14);
-                    appsReport.setTextColor(0xff263746);
-                    card.addView(appsReport);
-                    addCopyButton(card, appsReport, "Копировать список приложений и отчёт запуска");
-                    final LinearLayout appsListContainer = new LinearLayout(MainActivity.this);
-                    appsListContainer.setOrientation(LinearLayout.VERTICAL);
-                    card.addView(appsListContainer);
-                    new Thread(() -> {
-                        final MagiConnectAppsClient.Result result =
-                                MagiConnectAppsClient.fetch(device.ipAddress);
-                        runOnUiThread(() -> {
-                            appsReport.setText(result.report);
-                            appsListContainer.removeAllViews();
-                            if (result.success) {
-                                addMagiConnectAppRows(device.ipAddress, result.apps,
-                                        appsListContainer, appsReport);
-                            }
-                            appsButton.setEnabled(true);
-                            appsButton.setText(result.success
-                                    ? "Обновить список приложений TCL"
-                                    : "Повторить получение списка приложений TCL");
-                        });
-                    }, "Marfa-MagiConnect-Apps").start();
+                    new SelectedTvStore(MainActivity.this).save(device);
+                    startActivity(new Intent(MainActivity.this, AppsActivity.class));
                 });
                 card.addView(appsButton);
             }
@@ -805,8 +780,38 @@ public class MainActivity extends Activity {
         }
         remotePanel = null;
         SelectedTvStore.SavedTv saved = new SelectedTvStore(this).load();
-        if (saved == null || saved.ip == null || !getSharedPreferences("android_tv_remote", MODE_PRIVATE)
-                .getBoolean("paired_" + saved.ip, false)) return;
+        if (saved == null || saved.ip == null) return;
+        boolean remotePaired = getSharedPreferences("android_tv_remote", MODE_PRIVATE)
+                .getBoolean("paired_" + saved.ip, false);
+        if (!remotePaired) {
+            remotePanel = new LinearLayout(this);
+            remotePanel.setOrientation(LinearLayout.VERTICAL);
+            remotePanel.setPadding(dp(18), dp(16), dp(18), dp(16));
+            android.graphics.drawable.GradientDrawable appsPanelBg =
+                    new android.graphics.drawable.GradientDrawable();
+            appsPanelBg.setColor(0xff111a26);
+            appsPanelBg.setCornerRadius(dp(20));
+            appsPanelBg.setStroke(dp(1), 0xff263647);
+            remotePanel.setBackground(appsPanelBg);
+            TextView appsTitle = new TextView(this);
+            appsTitle.setText("Приложения телевизора");
+            appsTitle.setTextSize(18);
+            appsTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            appsTitle.setTextColor(0xfff4f7fb);
+            remotePanel.addView(appsTitle);
+            Button openApps = createRemoteButton("Открыть список приложений  →", true);
+            openApps.setOnClickListener(v ->
+                    startActivity(new Intent(MainActivity.this, AppsActivity.class)));
+            LinearLayout.LayoutParams appsLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            appsLp.topMargin = dp(12);
+            remotePanel.addView(openApps, appsLp);
+            LinearLayout.LayoutParams panelLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            panelLp.topMargin = dp(14);
+            resultsContainer.addView(remotePanel, panelLp);
+            return;
+        }
 
         final int ink = 0xff17212b;
         final int muted = 0xff8b98a8;
