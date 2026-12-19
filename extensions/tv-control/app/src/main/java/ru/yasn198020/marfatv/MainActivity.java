@@ -518,8 +518,9 @@ public class MainActivity extends Activity {
         }
         new Thread(new Runnable() {
             @Override public void run() {
+                final DialClient.Report dialReport =
+                        new DialClient().inspect(device.descriptionUrl, device.ipAddress);
                 try {
-                    DialClient.Report dialReport = new DialClient().inspect(device.descriptionUrl, device.ipAddress);
                     UpnpInspector.Report report = new UpnpInspector().inspect(device.descriptionUrl, device.ipAddress);
                     final UpnpInspector.ServiceResult volume = report.volumeService();
                     final int[] currentVolume = new int[]{-1};
@@ -595,7 +596,7 @@ public class MainActivity extends Activity {
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
-                        @Override public void run() { reportView.setText("Не удалось исследовать UPnP: " + e.getMessage() + "\n\n" + new DialClient().inspect(device.descriptionUrl, device.ipAddress).format()); }
+                        @Override public void run() { reportView.setText("Не удалось исследовать UPnP: " + e.getMessage() + "\n\n" + dialReport.format()); }
                     });
                 }
             }
