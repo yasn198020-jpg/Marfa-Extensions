@@ -38,9 +38,9 @@ public final class MagiConnectIconDiagnostics {
     public static String run(String host, List<MagiConnectAppsClient.App> apps) {
         StringBuilder out = new StringBuilder();
         long started = System.currentTimeMillis();
-        out.append("TCL MagiConnect — проверка загрузки значка и снимка ТВ\\n");
-        out.append("Телевизор: ").append(host).append("\\n");
-        out.append("Все HTTP-запросы выполняются последовательно; проверяются только URL, выданные ТВ.\\n\\n");
+        out.append("TCL MagiConnect — проверка загрузки значка и снимка ТВ\n");
+        out.append("Телевизор: ").append(host).append("\n");
+        out.append("Все HTTP-запросы выполняются последовательно; проверяются только URL, выданные ТВ.\n\n");
 
         MagiConnectAppsClient.App sample = null;
         Set<Integer> ports = new LinkedHashSet<>();
@@ -57,22 +57,22 @@ public final class MagiConnectIconDiagnostics {
                 } catch (Exception ignored) { }
             }
         }
-        out.append("1. Каталог приложений: ").append(apps == null ? 0 : apps.size()).append("\\n");
-        out.append("HTTP-порты из 223>>GET: ").append(ports).append("\\n");
+        out.append("1. Каталог приложений: ").append(apps == null ? 0 : apps.size()).append("\n");
+        out.append("HTTP-порты из 223>>GET: ").append(ports).append("\n");
 
         if (sample == null) {
-            out.append("Нет подходящего URL значка для проверки.\\n");
+            out.append("Нет подходящего URL значка для проверки.\n");
         } else {
-            out.append("\\n2. Загрузка одного значка: ").append(sample.displayName)
-                    .append(" (").append(sample.packageName).append(")\\n");
-            out.append("Исходный URL: ").append(sample.iconUrl).append("\\n");
+            out.append("\n2. Загрузка одного значка: ").append(sample.displayName)
+                    .append(" (").append(sample.packageName).append(")\n");
+            out.append("Исходный URL: ").append(sample.iconUrl).append("\n");
             URL iconUrl = parseTvUrl(sample.iconUrl, host);
             String iconResult = iconUrl == null ? "URL отклонён: другой host или протокол"
                     : downloadWithRetry(iconUrl, host);
-            out.append("Результат: ").append(iconResult).append("\\n");
+            out.append("Результат: ").append(iconResult).append("\n");
 
             if (!iconResult.startsWith("OK ")) {
-                out.append("Повторно запрашиваю 223>>GET для получения свежего URL…\\n");
+                out.append("Повторно запрашиваю 223>>GET для получения свежего URL…\n");
                 MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
                 if (fresh.success) {
                     String freshUrl = null;
@@ -83,58 +83,58 @@ public final class MagiConnectIconDiagnostics {
                         }
                     }
                     if (freshUrl != null) {
-                        out.append("Новый URL: ").append(freshUrl).append("\\n");
+                        out.append("Новый URL: ").append(freshUrl).append("\n");
                         URL retryUrl = parseTvUrl(freshUrl, host);
                         out.append("Повторная загрузка: ").append(retryUrl == null
-                                ? "URL отклонён" : downloadWithRetry(retryUrl, host)).append("\\n");
+                                ? "URL отклонён" : downloadWithRetry(retryUrl, host)).append("\n");
                     } else {
-                        out.append("Пакет не найден в обновлённом каталоге.\\n");
+                        out.append("Пакет не найден в обновлённом каталоге.\n");
                     }
                 } else {
                     out.append("Обновлённый 223>>GET не удался: ")
-                            .append(limit(fresh.report, 500)).append("\\n");
+                            .append(limit(fresh.report, 500)).append("\n");
                 }
             }
         }
 
-        out.append("\\n3. Получение снимка экрана через 225>>\\n");
+        out.append("\n3. Получение снимка экрана через 225>>\n");
         String screenshotResponse = null;
         try {
             screenshotResponse = sendCommand(host, "225>>");
-            out.append("Ответ ТВ: ").append(limit(screenshotResponse, 1000)).append("\\n");
+            out.append("Ответ ТВ: ").append(limit(screenshotResponse, 1000)).append("\n");
         } catch (Exception e) {
-            out.append("Ошибка 225>>: ").append(error(e)).append("\\n");
+            out.append("Ошибка 225>>: ").append(error(e)).append("\n");
         }
         URL screenshotUrl = extractHttpUrl(screenshotResponse, host);
         if (screenshotUrl != null) {
-            out.append("URL снимка: ").append(screenshotUrl).append("\\n");
+            out.append("URL снимка: ").append(screenshotUrl).append("\n");
             String screenshotResult = downloadWithRetry(screenshotUrl, host);
-            out.append("Фактическая загрузка снимка: ").append(screenshotResult).append("\\n");
+            out.append("Фактическая загрузка снимка: ").append(screenshotResult).append("\n");
             if (!screenshotResult.startsWith("OK ")) {
-                out.append("Повторно запрашиваю 225>> для свежего URL…\\n");
+                out.append("Повторно запрашиваю 225>> для свежего URL…\n");
                 try {
                     String secondResponse = sendCommand(host, "225>>");
                     URL secondUrl = extractHttpUrl(secondResponse, host);
                     if (secondUrl != null) {
-                        out.append("Новый URL снимка: ").append(secondUrl).append("\\n");
+                        out.append("Новый URL снимка: ").append(secondUrl).append("\n");
                         out.append("Повторная загрузка снимка: ")
-                                .append(downloadWithRetry(secondUrl, host)).append("\\n");
+                                .append(downloadWithRetry(secondUrl, host)).append("\n");
                     } else {
-                        out.append("В повторном ответе URL снимка не найден.\\n");
+                        out.append("В повторном ответе URL снимка не найден.\n");
                     }
                 } catch (Exception e) {
-                    out.append("Повторный запрос 225>>: ").append(error(e)).append("\\n");
+                    out.append("Повторный запрос 225>>: ").append(error(e)).append("\n");
                 }
             }
         } else {
-            out.append("URL снимка в ответе 225>> не найден.\\n");
+            out.append("URL снимка в ответе 225>> не найден.\n");
         }
 
-        out.append("\\n4. Итог диагностики\\n");
-        out.append("Проверка значка: ").append(sample == null ? "не выполнена" : "выполнена").append("\\n");
-        out.append("Проверка снимка: ").append(screenshotUrl == null ? "URL не получен" : "URL получен и проверен").append("\\n");
-        out.append("Время диагностики: ").append(System.currentTimeMillis() - started).append(" мс\\n");
-        out.append("Важно: HTTP-сервер ТВ может отключаться или менять порт; приложение не сканирует другие порты.\\n");
+        out.append("\n4. Итог диагностики\n");
+        out.append("Проверка значка: ").append(sample == null ? "не выполнена" : "выполнена").append("\n");
+        out.append("Проверка снимка: ").append(screenshotUrl == null ? "URL не получен" : "URL получен и проверен").append("\n");
+        out.append("Время диагностики: ").append(System.currentTimeMillis() - started).append(" мс\n");
+        out.append("Важно: HTTP-сервер ТВ может отключаться или менять порт; приложение не сканирует другие порты.\n");
         return out.toString();
     }
 
@@ -177,11 +177,11 @@ public final class MagiConnectIconDiagnostics {
                 socket.setSoTimeout(5000);
                 String path = url.getFile();
                 if (path == null || path.isEmpty()) path = "/";
-                String request = "GET " + path + " HTTP/1.1\\r\\n"
-                        + "Host: " + url.getHost() + ":" + port + "\\r\\n"
-                        + "Accept: image/png,image/*,*/*\\r\\n"
-                        + "Connection: close\\r\\n"
-                        + "User-Agent: Marfa-TV-Control-Diagnostic/1.0\\r\\n\\r\\n";
+                String request = "GET " + path + " HTTP/1.1\r\n"
+                        + "Host: " + url.getHost() + ":" + port + "\r\n"
+                        + "Accept: image/png,image/*,*/*\r\n"
+                        + "Connection: close\r\n"
+                        + "User-Agent: Marfa-TV-Control-Diagnostic/1.0\r\n\r\n";
                 socket.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
                 socket.getOutputStream().flush();
                 BufferedInputStream input = new BufferedInputStream(socket.getInputStream());
