@@ -162,7 +162,7 @@ public final class AppsActivity extends Activity {
                 String diagnostic = ru.yasn198020.marfatv.remote.MagiConnectIconDiagnostics
                         .run(host, new ArrayList<>(allApps));
                 runOnUiThread(() -> {
-                    lastReport += "\\n\\n========== ДИАГНОСТИКА ДИНАМИЧЕСКИХ РЕСУРСОВ ==========\\n";
+                    lastReport += "\n\n========== ДИАГНОСТИКА ДИНАМИЧЕСКИХ РЕСУРСОВ ==========\n";
                     lastReport += diagnostic;
                     progress.setVisibility(View.GONE);
                     diagnose.setEnabled(true);
