@@ -810,50 +810,53 @@ public class MainActivity extends Activity {
 
         remotePanel = new LinearLayout(this);
         remotePanel.setOrientation(LinearLayout.VERTICAL);
-        remotePanel.setPadding(18, 18, 18, 18);
+        remotePanel.setPadding(20, 18, 20, 18);
         remotePanel.setBackgroundResource(android.R.drawable.dialog_holo_light_frame);
 
         TextView heading = new TextView(this);
-        heading.setText("ПУЛЬТ ТЕЛЕВИЗОРА");
-        heading.setTextSize(18);
+        heading.setText("ПУЛЬТ");
+        heading.setTextSize(21);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
         heading.setTextColor(0xff17212b);
-        heading.setPadding(0, 0, 0, 8);
         remotePanel.addView(heading);
 
         TextView target = new TextView(this);
-        target.setText((saved.name == null ? "Телевизор" : saved.name) + " • " + saved.ip);
-        target.setTextSize(13);
+        target.setText((saved.name == null ? "Телевизор" : saved.name) + "  •  " + saved.ip);
+        target.setTextSize(14);
         target.setTextColor(0xff536273);
+        target.setPadding(0, 3, 0, 10);
         remotePanel.addView(target);
 
         final TextView connectionStatus = new TextView(this);
-        connectionStatus.setText("Пульт не подключён");
+        connectionStatus.setText("●  Не подключено");
         connectionStatus.setTextSize(14);
-        connectionStatus.setPadding(0, 8, 0, 4);
+        connectionStatus.setTextColor(0xff9a6700);
+        connectionStatus.setPadding(0, 4, 0, 8);
         remotePanel.addView(connectionStatus);
-        addCopyButton(remotePanel, connectionStatus, "Копировать статус соединения");
 
         remoteDiagnosticView = new TextView(this);
-        remoteDiagnosticView.setText("Диагностика Android TV Remote появится после подключения или попытки запуска приложения.");
+        remoteDiagnosticView.setText("Диагностика Android TV Remote появится после подключения или попытки подключения.");
         remoteDiagnosticView.setTextSize(12);
         remoteDiagnosticView.setTextColor(0xff536273);
-        remoteDiagnosticView.setPadding(0, 6, 0, 4);
-        remotePanel.addView(remoteDiagnosticView);
-        addCopyButton(remotePanel, remoteDiagnosticView, "Копировать диагностический отчёт");
+        remoteDiagnosticView.setPadding(0, 8, 0, 8);
 
         Button connect = new Button(this);
         connect.setText("Подключить пульт");
+        connect.setAllCaps(false);
+        connect.setMinHeight(52);
         connect.setOnClickListener(v -> {
             connect.setEnabled(false);
             connect.setText("Подключение…");
-            connectionStatus.setText("Устанавливаю защищённое соединение с телевизором…");
+            connectionStatus.setText("●  Подключаюсь к телевизору…");
+            connectionStatus.setTextColor(0xff9a6700);
             if (remoteControl != null) remoteControl.close();
             try {
                 remoteControl = new AndroidTvRemoteControl(MainActivity.this, saved.ip,
                         new AndroidTvRemoteControl.Listener() {
                             @Override public void onReady() {
                                 runOnUiThread(() -> {
-                                    connectionStatus.setText("Подключено • пульт готов");
+                                    connectionStatus.setText("●  Подключено • пульт готов");
+                                    connectionStatus.setTextColor(0xff218838);
                                     remoteDiagnosticView.setText(clientDiagnosticReport());
                                     connect.setText("Переподключить");
                                     connect.setEnabled(true);
@@ -861,7 +864,8 @@ public class MainActivity extends Activity {
                             }
                             @Override public void onDisconnected(String reason) {
                                 runOnUiThread(() -> {
-                                    connectionStatus.setText("Связь потеряна: " + reason);
+                                    connectionStatus.setText("●  Связь потеряна: " + reason);
+                                    connectionStatus.setTextColor(0xffb42318);
                                     remoteDiagnosticView.setText(remoteControl == null
                                             ? "Причина: " + reason : remoteControl.getDiagnosticReport());
                                     connect.setText("Подключить снова");
@@ -876,7 +880,8 @@ public class MainActivity extends Activity {
                     } catch (Exception e) {
                         client.close();
                         runOnUiThread(() -> {
-                            connectionStatus.setText("Ошибка подключения: " + e.getMessage());
+                            connectionStatus.setText("●  Ошибка подключения");
+                            connectionStatus.setTextColor(0xffb42318);
                             remoteDiagnosticView.setText("Ошибка подключения: " + e.getClass().getSimpleName()
                                     + ": " + e.getMessage() + "\n\n" + client.getDiagnosticReport());
                             connect.setText("Повторить подключение");
@@ -885,46 +890,53 @@ public class MainActivity extends Activity {
                     }
                 }, "Marfa-AndroidTVRemote-Connect").start();
             } catch (Exception e) {
-                connectionStatus.setText("Ошибка: " + e.getMessage());
+                connectionStatus.setText("●  Ошибка подключения");
+                connectionStatus.setTextColor(0xffb42318);
                 remoteDiagnosticView.setText("Ошибка: " + e.getClass().getSimpleName()
-                        + ": " + e.getMessage() + "\n\n" + (remoteControl == null ? "Клиент не создан" : remoteControl.getDiagnosticReport()));
+                        + ": " + e.getMessage() + "\n\n"
+                        + (remoteControl == null ? "Клиент не создан" : remoteControl.getDiagnosticReport()));
                 connect.setText("Повторить подключение");
                 connect.setEnabled(true);
             }
         });
         remotePanel.addView(connect);
 
-        TextView appsHeading = new TextView(this);
-        appsHeading.setText("ЗАПУСК ПРИЛОЖЕНИЙ • ТЕСТ");
-        appsHeading.setTextSize(15);
-        appsHeading.setTextColor(0xff17212b);
-        appsHeading.setPadding(0, 12, 0, 2);
-        remotePanel.addView(appsHeading);
+        TextView navigationTitle = new TextView(this);
+        navigationTitle.setText("НАВИГАЦИЯ");
+        navigationTitle.setTextSize(12);
+        navigationTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        navigationTitle.setTextColor(0xff536273);
+        navigationTitle.setPadding(0, 16, 0, 4);
+        remotePanel.addView(navigationTitle);
 
-        Button launchYoutube = new Button(this);
-        launchYoutube.setText("Запустить YouTube");
-        launchYoutube.setOnClickListener(v ->
-                sendRemoteAppLink("vnd.youtube://"));
-        remotePanel.addView(launchYoutube);
-
-        // Основные кнопки остаются постоянно видимыми.
         addRemoteRow(remotePanel,
                 new String[]{"⏻", "Назад", "Домой"},
                 new int[]{AndroidTvRemoteControl.KEY_POWER, AndroidTvRemoteControl.KEY_BACK,
                         AndroidTvRemoteControl.KEY_HOME});
-        addRemoteRow(remotePanel, new String[]{"▲"},
-                new int[]{AndroidTvRemoteControl.KEY_UP});
+        addRemoteRow(remotePanel, new String[]{"", "▲", ""},
+                new int[]{0, AndroidTvRemoteControl.KEY_UP, 0});
         addRemoteRow(remotePanel,
                 new String[]{"◀", "OK", "▶"},
                 new int[]{AndroidTvRemoteControl.KEY_LEFT, AndroidTvRemoteControl.KEY_OK,
                         AndroidTvRemoteControl.KEY_RIGHT});
+        addRemoteRow(remotePanel, new String[]{"", "▼", ""},
+                new int[]{0, AndroidTvRemoteControl.KEY_DOWN, 0});
+
+        TextView quickTitle = new TextView(this);
+        quickTitle.setText("БЫСТРОЕ УПРАВЛЕНИЕ");
+        quickTitle.setTextSize(12);
+        quickTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+        quickTitle.setTextColor(0xff536273);
+        quickTitle.setPadding(0, 14, 0, 4);
+        remotePanel.addView(quickTitle);
+
         addRemoteRow(remotePanel,
-                new String[]{"Громкость −", "▼", "Громкость +"},
-                new int[]{AndroidTvRemoteControl.KEY_VOLUME_DOWN, AndroidTvRemoteControl.KEY_DOWN,
+                new String[]{"Громкость −", "Без звука", "Громкость +"},
+                new int[]{AndroidTvRemoteControl.KEY_VOLUME_DOWN, AndroidTvRemoteControl.KEY_MUTE,
                         AndroidTvRemoteControl.KEY_VOLUME_UP});
         addRemoteRow(remotePanel,
-                new String[]{"Канал −", "Без звука", "Канал +"},
-                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_DOWN, AndroidTvRemoteControl.KEY_MUTE,
+                new String[]{"Канал −", "ТВ", "Канал +"},
+                new int[]{AndroidTvRemoteControl.KEY_CHANNEL_DOWN, AndroidTvRemoteControl.KEY_TV,
                         AndroidTvRemoteControl.KEY_CHANNEL_UP});
 
         final LinearLayout extraControls = new LinearLayout(this);
@@ -932,11 +944,12 @@ public class MainActivity extends Activity {
         extraControls.setVisibility(View.GONE);
 
         Button moreButton = new Button(this);
-        moreButton.setText("Ещё");
+        moreButton.setText("Все кнопки пульта  ▼");
+        moreButton.setAllCaps(false);
         moreButton.setOnClickListener(v -> {
             boolean show = extraControls.getVisibility() != View.VISIBLE;
             extraControls.setVisibility(show ? View.VISIBLE : View.GONE);
-            moreButton.setText(show ? "Скрыть дополнительные кнопки" : "Ещё");
+            moreButton.setText(show ? "Скрыть дополнительные кнопки  ▲" : "Все кнопки пульта  ▼");
         });
         remotePanel.addView(moreButton);
 
@@ -945,17 +958,16 @@ public class MainActivity extends Activity {
                 new int[]{AndroidTvRemoteControl.KEY_TV_INPUT, AndroidTvRemoteControl.KEY_SETTINGS,
                         AndroidTvRemoteControl.KEY_MENU});
         addRemoteRow(extraControls,
-                new String[]{"Гид", "ТВ", "Инфо"},
-                new int[]{AndroidTvRemoteControl.KEY_GUIDE, AndroidTvRemoteControl.KEY_TV,
-                        AndroidTvRemoteControl.KEY_INFO});
+                new String[]{"Гид", "Инфо", "Все приложения"},
+                new int[]{AndroidTvRemoteControl.KEY_GUIDE, AndroidTvRemoteControl.KEY_INFO,
+                        AndroidTvRemoteControl.KEY_ALL_APPS});
         addRemoteRow(extraControls,
                 new String[]{"Телетекст", "Субтитры", "Питание ТВ"},
                 new int[]{AndroidTvRemoteControl.KEY_TELETEXT, AndroidTvRemoteControl.KEY_CAPTIONS,
                         AndroidTvRemoteControl.KEY_TV_POWER});
         addRemoteRow(extraControls,
-                new String[]{"DVR", "Радио", "Все приложения"},
-                new int[]{AndroidTvRemoteControl.KEY_DVR, AndroidTvRemoteControl.KEY_RADIO,
-                        AndroidTvRemoteControl.KEY_ALL_APPS});
+                new String[]{"DVR", "Радио", "Поиск"},
+                new int[]{AndroidTvRemoteControl.KEY_DVR, AndroidTvRemoteControl.KEY_RADIO, 84});
         addRemoteRow(extraControls,
                 new String[]{"Предыдущий", "⏪", "▶", "⏸", "⏩", "Следующий", "Стоп"},
                 new int[]{AndroidTvRemoteControl.KEY_MEDIA_PREVIOUS,
@@ -972,9 +984,26 @@ public class MainActivity extends Activity {
                 new int[]{AndroidTvRemoteControl.KEY_4, AndroidTvRemoteControl.KEY_5, AndroidTvRemoteControl.KEY_6});
         addRemoteRow(extraControls, new String[]{"7", "8", "9"},
                 new int[]{AndroidTvRemoteControl.KEY_7, AndroidTvRemoteControl.KEY_8, AndroidTvRemoteControl.KEY_9});
-        addRemoteRow(extraControls, new String[]{"Поиск", "0"},
-                new int[]{84, AndroidTvRemoteControl.KEY_0});
+        addRemoteRow(extraControls, new String[]{"", "0", ""},
+                new int[]{0, AndroidTvRemoteControl.KEY_0, 0});
         remotePanel.addView(extraControls);
+
+        final LinearLayout diagnostics = new LinearLayout(this);
+        diagnostics.setOrientation(LinearLayout.VERTICAL);
+        diagnostics.setVisibility(View.GONE);
+        diagnostics.addView(remoteDiagnosticView);
+        addCopyButton(diagnostics, remoteDiagnosticView, "Копировать отчёт подключения");
+
+        Button diagnosticsToggle = new Button(this);
+        diagnosticsToggle.setText("Диагностика подключения  ▼");
+        diagnosticsToggle.setAllCaps(false);
+        diagnosticsToggle.setOnClickListener(v -> {
+            boolean show = diagnostics.getVisibility() != View.VISIBLE;
+            diagnostics.setVisibility(show ? View.VISIBLE : View.GONE);
+            diagnosticsToggle.setText(show ? "Скрыть диагностику  ▲" : "Диагностика подключения  ▼");
+        });
+        remotePanel.addView(diagnosticsToggle);
+        remotePanel.addView(diagnostics);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -989,13 +1018,19 @@ public class MainActivity extends Activity {
             final int key = keys[i];
             Button button = new Button(this);
             button.setText(labels[i]);
-            button.setTextSize(11);
-            button.setMinHeight(44);
-            button.setPadding(2, 2, 2, 2);
-            button.setOnClickListener(v -> sendRemoteKey(key));
+            button.setAllCaps(false);
+            button.setTextSize(13);
+            button.setMinHeight(52);
+            button.setPadding(3, 2, 3, 2);
+            if (labels[i] == null || labels[i].length() == 0) {
+                button.setVisibility(View.INVISIBLE);
+                button.setEnabled(false);
+            } else {
+                button.setOnClickListener(v -> sendRemoteKey(key));
+            }
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(2, 2, 2, 2);
+            lp.setMargins(3, 3, 3, 3);
             row.addView(button, lp);
         }
         parent.addView(row);
