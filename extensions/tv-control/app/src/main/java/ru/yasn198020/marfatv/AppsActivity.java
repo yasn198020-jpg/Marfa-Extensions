@@ -1,6 +1,9 @@
 package ru.yasn198020.marfatv;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.app.AlertDialog;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -39,6 +42,7 @@ public final class AppsActivity extends Activity {
     private ProgressBar progress;
     private Button refresh;
     private String host;
+    private String lastReport = "Отчёт ещё не получен. Нажмите «Обновить».";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -107,6 +111,12 @@ public final class AppsActivity extends Activity {
         count = text("Ожидание списка…", 13, MUTED, true);
         toolbar.addView(count, new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        Button copyReport = actionButton("Копировать отчёт", false);
+        copyReport.setOnClickListener(v -> copyReportToClipboard());
+        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(44));
+        copyLp.rightMargin = dp(7);
+        toolbar.addView(copyReport, copyLp);
         refresh = actionButton("Обновить", true);
         refresh.setOnClickListener(v -> loadApps());
         toolbar.addView(refresh);
@@ -151,6 +161,7 @@ public final class AppsActivity extends Activity {
         new Thread(() -> {
             final MagiConnectAppsClient.Result result = MagiConnectAppsClient.fetch(host);
             runOnUiThread(() -> {
+                lastReport = result.report;
                 refresh.setEnabled(true);
                 progress.setVisibility(View.GONE);
                 if (result.success) {
@@ -273,6 +284,18 @@ public final class AppsActivity extends Activity {
         hint.setPadding(0, dp(8), 0, 0);
         box.addView(hint);
         return box;
+    }
+
+    private void copyReportToClipboard() {
+        String report = lastReport == null || lastReport.trim().isEmpty()
+                ? "Отчёт ещё не получен. Нажмите «Обновить»." : lastReport;
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "Не удалось открыть буфер обмена", Toast.LENGTH_LONG).show();
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("TCL MagiConnect report", report));
+        Toast.makeText(this, "Отчёт скопирован. Можно вставить его в чат.", Toast.LENGTH_LONG).show();
     }
 
     private void showOperationReport(String title, String report) {
