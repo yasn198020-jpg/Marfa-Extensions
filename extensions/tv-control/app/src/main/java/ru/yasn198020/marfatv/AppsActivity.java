@@ -39,6 +39,8 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** Separate searchable catalogue of applications reported by the selected TV. */
 public final class AppsActivity extends Activity {
@@ -60,6 +62,11 @@ public final class AppsActivity extends Activity {
     private int iconsLoaded;
     private int iconsFailed;
     private final Map<String, String> iconPortProbeResults = new HashMap<>();
+    // TCL exposes one short-lived HTTP endpoint for all resources; never fetch icons concurrently.
+    private final ExecutorService iconExecutor = Executors.newSingleThreadExecutor();
+    private final Object iconRefreshLock = new Object();
+    private volatile boolean iconRefreshAttempted;
+    private volatile Map<String, String> refreshedIconUrls = new HashMap<>();
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -158,7 +165,7 @@ public final class AppsActivity extends Activity {
             diagnose.setEnabled(false);
             progress.setVisibility(View.VISIBLE);
             status.setText("Проверяю динамические адреса телевизора…");
-            new Thread(() -> {
+            iconExecutor.execute(() -> {
                 String diagnostic = ru.yasn198020.marfatv.remote.MagiConnectIconDiagnostics
                         .run(host, new ArrayList<>(allApps));
                 runOnUiThread(() -> {
@@ -173,7 +180,7 @@ public final class AppsActivity extends Activity {
                             .setPositiveButton("Закрыть", null)
                             .show();
                 });
-            }, "Marfa-TV-Icon-Diagnostics").start();
+            });
         });
         root.addView(diagnose, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(44)));
@@ -201,6 +208,10 @@ public final class AppsActivity extends Activity {
     private void loadApps() {
         if (host == null || host.trim().isEmpty()) return;
         synchronized (iconPortProbeResults) { iconPortProbeResults.clear(); }
+        synchronized (iconRefreshLock) {
+            iconRefreshAttempted = false;
+            refreshedIconUrls = new HashMap<>();
+        }
         refresh.setEnabled(false);
         progress.setVisibility(View.VISIBLE);
         status.setText("Связываюсь с телевизором и запрашиваю список…");
@@ -279,7 +290,7 @@ public final class AppsActivity extends Activity {
         LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(54), dp(54));
         iconLp.rightMargin = dp(13);
         identity.addView(icon, iconLp);
-        loadAppIcon(app.iconUrl, icon);
+        loadAppIcon(app.packageName, app.iconUrl, icon);
         LinearLayout labels = new LinearLayout(this);
         labels.setOrientation(LinearLayout.VERTICAL);
         labels.setGravity(Gravity.CENTER_VERTICAL);
@@ -337,64 +348,122 @@ public final class AppsActivity extends Activity {
         card.addView(result);
     }
 
-    private void loadAppIcon(final String iconUrl, final ImageView target) {
+    private void loadAppIcon(final String packageName, final String iconUrl,
+                             final ImageView target) {
         target.setImageDrawable(null);
-        target.setTag(iconUrl);
+        final String viewTag = packageName + "|" + iconUrl;
+        target.setTag(viewTag);
         if (iconUrl == null || iconUrl.trim().isEmpty()) {
             recordIconResult(iconUrl, "URL отсутствует");
             return;
         }
-        new Thread(() -> {
-            Bitmap bitmap = null;
-            String outcome = "неизвестная ошибка";
-            String portDiagnostic = "";
-            try {
-                URL url = new URL(iconUrl.trim());
-                String expectedHost = host == null ? "" : host.trim();
-                if (!"http".equalsIgnoreCase(url.getProtocol())) {
-                    outcome = "неподдерживаемый протокол: " + url.getProtocol();
-                } else if (!expectedHost.equalsIgnoreCase(url.getHost())) {
-                    outcome = "адрес значка не совпадает с IP ТВ (URL host="
-                            + url.getHost() + ", выбран ТВ=" + expectedHost + ")";
+
+        // A single worker prevents 17 simultaneous sockets to the TV's temporary HTTP server.
+        iconExecutor.execute(() -> {
+            String currentUrl = refreshedIconUrls.containsKey(packageName)
+                    ? refreshedIconUrls.get(packageName) : iconUrl;
+            StringBuilder trace = new StringBuilder();
+            Bitmap bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
+
+            if (bitmap == null) {
+                Map<String, String> fresh = refreshIconCatalogOnce();
+                String freshUrl = fresh.get(packageName);
+                if (freshUrl != null && !freshUrl.trim().isEmpty()) {
+                    currentUrl = freshUrl;
+                    trace.append("; повтор после нового 223>>GET");
+                    bitmap = downloadIconWithRetries(packageName, currentUrl, trace);
                 } else {
-                    // One TCP connection for both reachability and HTTP request.
-                    // Some TV icon servers appear to reject the second connection.
-                    IconHttpResult response = fetchIconOverSocket(url);
-                    portDiagnostic = response.tcpDiagnostic;
-                    if (response.statusCode != 200) {
-                        outcome = portDiagnostic + "; HTTP " + response.statusCode
-                                + (response.contentType == null ? "" : ", " + response.contentType);
-                    } else if (response.body == null || response.body.length == 0) {
-                        outcome = portDiagnostic + "; HTTP 200, пустой ответ";
-                    } else {
-                        bitmap = BitmapFactory.decodeByteArray(response.body, 0, response.body.length);
-                        if (bitmap == null) {
-                            outcome = portDiagnostic + "; HTTP 200, тело "
-                                    + response.body.length + " байт, не распознано как изображение"
-                                    + (response.contentType == null ? "" : " (" + response.contentType + ")");
-                        } else {
-                            outcome = portDiagnostic + "; OK " + bitmap.getWidth() + "x"
-                                    + bitmap.getHeight() + ", " + response.body.length + " байт"
-                                    + (response.contentType == null ? "" : ", " + response.contentType);
-                        }
-                    }
+                    trace.append("; новый URL для пакета не получен");
                 }
-            } catch (Exception e) {
-                outcome = (portDiagnostic.isEmpty() ? "" : portDiagnostic + "; ")
-                        + e.getClass().getSimpleName() + ": "
-                        + (e.getMessage() == null ? "без описания" : e.getMessage());
             }
+
             final Bitmap loadedBitmap = bitmap;
-            final String result = outcome;
+            final String result = bitmap == null
+                    ? "Не загружен: " + trace
+                    : "OK " + bitmap.getWidth() + "x" + bitmap.getHeight()
+                        + "; " + trace;
+            final String reportUrl = currentUrl;
             runOnUiThread(() -> {
                 if (loadedBitmap != null && !isFinishing()
                         && target.getParent() != null
-                        && iconUrl.equals(target.getTag())) {
+                        && viewTag.equals(target.getTag())) {
                     target.setImageBitmap(loadedBitmap);
                 }
-                recordIconResult(iconUrl, result);
+                recordIconResult(reportUrl, result);
             });
-        }, "Marfa-TV-App-Icon").start();
+        });
+    }
+
+    private Bitmap downloadIconWithRetries(String packageName, String iconUrl,
+                                           StringBuilder trace) {
+        if (iconUrl == null || iconUrl.trim().isEmpty()) {
+            trace.append("; URL пустой");
+            return null;
+        }
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            if (attempt > 1) {
+                try { Thread.sleep(450); }
+                catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    trace.append("; ожидание прервано");
+                    return null;
+                }
+            }
+            try {
+                URL url = new URL(iconUrl.trim());
+                String expectedHost = host == null ? "" : host.trim();
+                if (!"http".equalsIgnoreCase(url.getProtocol())
+                        || !expectedHost.equalsIgnoreCase(url.getHost())) {
+                    trace.append("; URL не соответствует адресу ТВ");
+                    return null;
+                }
+                IconHttpResult response = fetchIconOverSocket(url);
+                if (response.statusCode == 200 && response.body != null
+                        && response.body.length > 0) {
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(
+                            response.body, 0, response.body.length);
+                    if (bitmap != null) {
+                        trace.append("; попытка ").append(attempt)
+                                .append(", ").append(response.tcpDiagnostic)
+                                .append(", ").append(response.body.length).append(" байт");
+                        return bitmap;
+                    }
+                    trace.append("; попытка ").append(attempt)
+                            .append(": HTTP 200, но тело не изображение");
+                } else {
+                    trace.append("; попытка ").append(attempt).append(": HTTP ")
+                            .append(response.statusCode);
+                }
+            } catch (Exception e) {
+                trace.append("; попытка ").append(attempt).append(": ")
+                        .append(e.getClass().getSimpleName()).append(": ")
+                        .append(e.getMessage() == null ? "без описания" : e.getMessage());
+            }
+        }
+        return null;
+    }
+
+    private Map<String, String> refreshIconCatalogOnce() {
+        synchronized (iconRefreshLock) {
+            if (iconRefreshAttempted) return refreshedIconUrls;
+            iconRefreshAttempted = true;
+            MagiConnectAppsClient.Result fresh = MagiConnectAppsClient.fetch(host);
+            Map<String, String> urls = new HashMap<>();
+            if (fresh.success) {
+                for (MagiConnectAppsClient.App app : fresh.apps) {
+                    if (app != null && app.packageName != null
+                            && app.iconUrl != null && !app.iconUrl.trim().isEmpty()) {
+                        urls.put(app.packageName, app.iconUrl);
+                    }
+                }
+            }
+            refreshedIconUrls = urls;
+            final int count = urls.size();
+            runOnUiThread(() -> lastReport += "\\n\\nПовторный 223>>GET для значков: "
+                    + (fresh.success ? "получен новый каталог, URL: " + count : "не удался")
+                    + "\\n");
+            return refreshedIconUrls;
+        }
     }
 
     private static final class IconHttpResult {
