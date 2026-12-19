@@ -296,6 +296,7 @@ public final class AppsActivity extends Activity {
 
     private void loadAppIcon(final String iconUrl, final ImageView target) {
         target.setImageDrawable(null);
+        target.setTag(iconUrl);
         if (iconUrl == null || iconUrl.trim().isEmpty()) return;
         new Thread(() -> {
             HttpURLConnection connection = null;
@@ -331,7 +332,6 @@ public final class AppsActivity extends Activity {
                 if (connection != null) connection.disconnect();
             }
         }, "Marfa-TV-App-Icon").start();
-        target.setTag(iconUrl);
     }
 
     private View emptyState(String title, String subtitle) {
