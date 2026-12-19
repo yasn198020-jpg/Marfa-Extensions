@@ -33,6 +33,7 @@ import ru.yasn198020.marfatv.discovery.NsdDiscovery;
 import ru.yasn198020.marfatv.discovery.SsdpDiscovery;
 import ru.yasn198020.marfatv.discovery.UpnpInspector;
 import ru.yasn198020.marfatv.discovery.UpnpControlClient;
+import ru.yasn198020.marfatv.discovery.DialClient;
 import ru.yasn198020.marfatv.discovery.UpnpService;
 import ru.yasn198020.marfatv.storage.SelectedTvStore;
 import ru.yasn198020.marfatv.remote.AndroidTvRemoteProbe;
@@ -518,6 +519,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
+                    DialClient.Report dialReport = new DialClient().inspect(device.descriptionUrl, device.ipAddress);
                     UpnpInspector.Report report = new UpnpInspector().inspect(device.descriptionUrl, device.ipAddress);
                     final UpnpInspector.ServiceResult volume = report.volumeService();
                     final int[] currentVolume = new int[]{-1};
@@ -533,6 +535,7 @@ public class MainActivity extends Activity {
                             text.append("\nМодель: ").append(report.device.modelName == null ? "не определена" : report.device.modelName);
                             text.append("\nТип UPnP: ").append(report.device.deviceType == null ? "не указан" : report.device.deviceType);
                             text.append("\nОбнаружено служб: ").append(report.services.size());
+                            text.append("\n\n").append(dialReport.format());
                             for (UpnpInspector.ServiceResult item : report.services) {
                                 text.append("\n\n• ").append(item.service.serviceType == null ? "Служба без типа" : item.service.serviceType);
                                 if (item.description != null) {
@@ -592,7 +595,7 @@ public class MainActivity extends Activity {
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
-                        @Override public void run() { reportView.setText("Не удалось исследовать устройство: " + e.getMessage()); }
+                        @Override public void run() { reportView.setText("Не удалось исследовать UPnP: " + e.getMessage() + "\n\n" + new DialClient().inspect(device.descriptionUrl, device.ipAddress).format()); }
                     });
                 }
             }
