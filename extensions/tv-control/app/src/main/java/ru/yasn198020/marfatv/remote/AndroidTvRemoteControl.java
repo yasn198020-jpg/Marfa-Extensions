@@ -305,7 +305,19 @@ public final class AndroidTvRemoteControl implements Closeable {
                 byte[] incomingFrame = AndroidTvRemoteProto.readFrame(socket.getInputStream());
                 AndroidTvRemoteProto.Message message = AndroidTvRemoteProto.parse(incomingFrame);
                 recordIncoming("Рабочий канал", incomingFrame, message);
-                if (message.has(FIELD_PING_REQUEST)) {
+                if (message.has(3)) {
+                    AndroidTvRemoteProto.Message remoteError = message.message(3);
+                    long errorCode = remoteError.number(1, -1);
+                    String rejectedRequest = "не передан";
+                    if (remoteError.has(2)) {
+                        rejectedRequest = remoteError.message(2).describe();
+                    }
+                    String detail = "RemoteError от ТВ: code=" + errorCode
+                            + "; вложенный запрос: " + rejectedRequest;
+                    lastReaderFailure = detail;
+                    lastAppLinkSendStatus = "ТВ вернул ошибку: " + detail;
+                    diagnostic("Телевизор отклонил команду Remote v2", detail);
+                } else if (message.has(FIELD_PING_REQUEST)) {
                     write(pingResponse(message.number(FIELD_PING_REQUEST, 0)));
                 } else if (message.has(FIELD_POWER_STATE) || message.has(FIELD_VOLUME_INFO)) {
                     // State notifications are valid TV-to-phone messages. The remote remains active.
