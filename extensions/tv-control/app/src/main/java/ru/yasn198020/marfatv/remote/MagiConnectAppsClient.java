@@ -25,6 +25,8 @@ public final class MagiConnectAppsClient {
     private static final int CONNECT_TIMEOUT_MS = 4000;
     private static final int READ_TIMEOUT_MS = 7000;
     private static final int MAX_FRAME = 1024 * 1024;
+    // Keep diagnostic output copyable and bounded even if the TV returns an unexpectedly large frame.
+    private static final int MAX_RAW_REPORT_CHARS = 32 * 1024;
     private static final byte[] AES_KEY =
             "tnscreentnscreen".getBytes(StandardCharsets.UTF_8);
     // The protocol documentation gives this IV as a 16-byte hexadecimal value.
@@ -118,6 +120,20 @@ public final class MagiConnectAppsClient {
             }
 
             String body = response.substring("223>>GET>>".length());
+            int rawLength = response.length();
+            report.append("\\n========== ПОЛНЫЙ ОТВЕТ ТЕЛЕВИЗОРА 223>>GET ==========\\n");
+            report.append("Размер после расшифровки: ").append(responseBytes.length)
+                    .append(" байт; текст: ").append(rawLength).append(" символов\\n");
+            report.append("Формат: UTF-8; управляющие нулевые байты удалены, остальной текст сохранён.\\n");
+            if (rawLength <= MAX_RAW_REPORT_CHARS) {
+                report.append(response).append("\\n");
+                report.append("========== КОНЕЦ ОТВЕТА ТЕЛЕВИЗОРА ==========\\n");
+            } else {
+                report.append(response, 0, MAX_RAW_REPORT_CHARS).append("\\n");
+                report.append("[ОБРЕЗАНО: отчёт ограничен ").append(MAX_RAW_REPORT_CHARS)
+                        .append(" символами из-за размера ответа]\\n");
+                report.append("========== КОНЕЦ ФРАГМЕНТА ОТВЕТА ==========\\n");
+            }
             String[] entries = body.split(">", -1);
             for (String entry : entries) {
                 if (entry == null || entry.trim().isEmpty()) continue;
