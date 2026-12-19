@@ -954,14 +954,7 @@ public class MainActivity extends Activity {
                 new String[]{"⏻", "Назад", "Домой"},
                 new int[]{AndroidTvRemoteControl.KEY_POWER, AndroidTvRemoteControl.KEY_BACK,
                         AndroidTvRemoteControl.KEY_HOME});
-        addRemoteRow(remotePanel, new String[]{"", "▲", ""},
-                new int[]{0, AndroidTvRemoteControl.KEY_UP, 0});
-        addRemoteRow(remotePanel,
-                new String[]{"◀", "OK", "▶"},
-                new int[]{AndroidTvRemoteControl.KEY_LEFT, AndroidTvRemoteControl.KEY_OK,
-                        AndroidTvRemoteControl.KEY_RIGHT});
-        addRemoteRow(remotePanel, new String[]{"", "▼", ""},
-                new int[]{0, AndroidTvRemoteControl.KEY_DOWN, 0});
+        addRemoteDpad(remotePanel);
 
         addRemoteSectionTitle(remotePanel, "БЫСТРЫЙ ДОСТУП", "Громкость и каналы");
         addRemoteRow(remotePanel,
@@ -1086,6 +1079,51 @@ public class MainActivity extends Activity {
         button.setBackground(bg);
         if (Build.VERSION.SDK_INT >= 21) button.setElevation(dp(primary ? 2 : 1));
         return button;
+    }
+
+    private void addRemoteDpad(LinearLayout parent) {
+        String[][] labels = new String[][]{
+                {"", "▲", ""},
+                {"◀", "OK", "▶"},
+                {"", "▼", ""}
+        };
+        int[][] keys = new int[][]{
+                {0, AndroidTvRemoteControl.KEY_UP, 0},
+                {AndroidTvRemoteControl.KEY_LEFT, AndroidTvRemoteControl.KEY_OK,
+                        AndroidTvRemoteControl.KEY_RIGHT},
+                {0, AndroidTvRemoteControl.KEY_DOWN, 0}
+        };
+        for (int r = 0; r < 3; r++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER);
+            for (int c = 0; c < 3; c++) {
+                final int key = keys[r][c];
+                String label = labels[r][c];
+                if (label.length() == 0) {
+                    View spacer = new View(this);
+                    LinearLayout.LayoutParams spacerLp = new LinearLayout.LayoutParams(dp(62), dp(58));
+                    spacerLp.setMargins(dp(4), dp(3), dp(4), dp(3));
+                    row.addView(spacer, spacerLp);
+                    continue;
+                }
+                Button button = createRemoteButton(label, "OK".equals(label));
+                button.setTextSize("OK".equals(label) ? 16 : 20);
+                button.setGravity(android.view.Gravity.CENTER);
+                android.graphics.drawable.GradientDrawable circle =
+                        new android.graphics.drawable.GradientDrawable();
+                circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+                circle.setColor("OK".equals(label) ? 0xff75e0d0 : 0xff263647);
+                circle.setStroke(dp(1), "OK".equals(label) ? 0xff75e0d0 : 0xff40556a);
+                button.setBackground(circle);
+                button.setTextColor("OK".equals(label) ? 0xff10232a : 0xfff4f7fb);
+                button.setOnClickListener(v -> sendRemoteKey(key));
+                LinearLayout.LayoutParams buttonLp = new LinearLayout.LayoutParams(dp(62), dp(58));
+                buttonLp.setMargins(dp(4), dp(3), dp(4), dp(3));
+                row.addView(button, buttonLp);
+            }
+            parent.addView(row);
+        }
     }
 
     private void addRemoteRow(LinearLayout parent, String[] labels, int[] keys) {
