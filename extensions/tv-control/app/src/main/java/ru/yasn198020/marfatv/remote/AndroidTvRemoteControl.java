@@ -94,6 +94,7 @@ public final class AndroidTvRemoteControl implements Closeable {
     private volatile long lastAppLinkAttemptTime;
     private volatile long lastAppLinkWriteTime;
     private volatile String lastReaderFailure = "нет";
+    private volatile String lastRemoteError = "не получена";
     private volatile long lastDiagnosticTime;
     private SSLSocket socket;
     private final Object writeLock = new Object();
@@ -121,6 +122,7 @@ public final class AndroidTvRemoteControl implements Closeable {
                 + "Время успешной записи APP_LINK (ms): " + lastAppLinkWriteTime + "\n"
                 + "Payload APP_LINK (hex): " + lastAppLinkPayloadHex + "\n"
                 + "Последняя ошибка reader: " + lastReaderFailure + "\n"
+                + "Ошибка, возвращённая ТВ: " + lastRemoteError + "\n"
                 + "Последнее входящее сообщение: " + lastIncomingMessage + "\n"
                 + "Последний входящий кадр (hex): " + lastIncomingHex + "\n"
                 + "Последняя ошибка: " + lastDiagnosticError + "\n"
@@ -314,7 +316,7 @@ public final class AndroidTvRemoteControl implements Closeable {
                     }
                     String detail = "RemoteError от ТВ: code=" + errorCode
                             + "; вложенный запрос: " + rejectedRequest;
-                    lastReaderFailure = detail;
+                    lastRemoteError = detail;
                     lastAppLinkSendStatus = "ТВ вернул ошибку: " + detail;
                     diagnostic("Телевизор отклонил команду Remote v2", detail);
                 } else if (message.has(FIELD_PING_REQUEST)) {
